@@ -194,8 +194,8 @@
       '  <span class="pt-badge-dark">1-Link Shared Drive</span>',
       '</div>',
       '<div class="pt-tabs">',
-      '  <button id="pt-tab-join" class="active" onclick="RichmanTeam.switchTab('join')">Join Team Account</button>',
-      '  <button id="pt-tab-share" onclick="RichmanTeam.switchTab('share')">Share My Account</button>',
+      '  <button id="pt-tab-join" class="active" onclick="RichmanTeam.switchTab(\'join\')">Join Team Account</button>',
+      '  <button id="pt-tab-share" onclick="RichmanTeam.switchTab(\'share\')">Share My Account</button>',
       '</div>',
 
       // PANEL: JOIN
