@@ -1,0 +1,297 @@
+/* Richman Accounts — Phase 2 Ledgers, Cloud Sync & Modals */
+
+.bottom-nav.p2-nav-5 {
+  grid-template-columns: repeat(5, 1fr) !important;
+  padding: 7px 2px 9px !important;
+}
+.bottom-nav.p2-nav-5 button {
+  font-size: 10px !important;
+  padding: 5px 2px !important;
+}
+
+.p2-sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 99px;
+  background: #27272a;
+  color: #e4e4e7;
+  cursor: pointer;
+  margin-left: 8px;
+  vertical-align: middle;
+}
+.p2-sync-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #a1a1aa;
+}
+.p2-sync-dot.synced { background: #22c55e; }
+.p2-sync-dot.pending { background: #f59e0b; }
+.p2-sync-dot.syncing { background: #38bdf8; }
+.p2-sync-dot.error { background: #ef4444; }
+
+.p2-editor-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+  background: #ffffff;
+  border: 1px solid #e4e4e7;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.p2-editor-bar select {
+  flex: 1;
+  border: 1px solid #d4d4d8;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12px;
+  background: #fff;
+  color: #111;
+}
+.p2-btn-sm {
+  border: none;
+  border-radius: 8px;
+  padding: 8px 11px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.p2-btn-dark { background: #111111; color: #ffffff; }
+.p2-btn-light { background: #f4f4f5; color: #111111; border: 1px solid #e4e4e7; }
+.p2-btn-ok { background: #15803d; color: #ffffff; }
+.p2-btn-warn { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+.p2-btn-danger { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+
+.p2-pills {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  margin-bottom: 12px;
+}
+.p2-pill {
+  border: 1px solid #d4d4d8;
+  background: #ffffff;
+  color: #3f3f46;
+  border-radius: 99px;
+  padding: 6px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.p2-pill.active {
+  background: #111111;
+  color: #ffffff;
+  border-color: #111111;
+}
+
+.p2-search {
+  width: 100%;
+  border: 1px solid #d4d4d8;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 13px;
+  background: #ffffff;
+  margin-bottom: 10px;
+}
+
+.p2-list-card {
+  background: #ffffff;
+  border: 1px solid #e4e4e7;
+  border-radius: 12px;
+  padding: 13px;
+  margin-bottom: 10px;
+}
+.p2-row-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.p2-voucher {
+  font-size: 13px;
+  font-weight: 700;
+  color: #111111;
+}
+.p2-sub {
+  font-size: 11.5px;
+  color: #52525b;
+  margin-top: 2px;
+}
+.p2-amt {
+  text-align: right;
+  font-weight: 700;
+  font-size: 14px;
+  color: #111111;
+  font-variant-numeric: tabular-nums;
+}
+.p2-amt-sub {
+  font-size: 10.5px;
+  color: #71717a;
+  font-weight: 500;
+  margin-top: 2px;
+}
+
+.p2-tag {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+  border-radius: 4px;
+  margin-right: 4px;
+}
+.p2-tag-paid { background: #dcfce7; color: #166534; }
+.p2-tag-partial { background: #fef3c7; color: #92400e; }
+.p2-tag-unpaid { background: #f4f4f5; color: #3f3f46; }
+.p2-tag-void { background: #fee2e2; color: #991b1b; text-decoration: line-through; }
+.p2-tag-fira-pending { background: #fff7ed; color: #c2410c; border: 1px solid #fdba74; }
+.p2-tag-fira-ok { background: #ecfdf5; color: #047857; border: 1px solid #6ee7b7; }
+
+.p2-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid #f4f4f5;
+}
+
+.p2-subtabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  background: #e4e4e7;
+  padding: 4px;
+  border-radius: 10px;
+  margin-bottom: 12px;
+}
+.p2-subtabs button {
+  border: none;
+  background: transparent;
+  padding: 8px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #52525b;
+  cursor: pointer;
+}
+.p2-subtabs button.active {
+  background: #ffffff;
+  color: #111111;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.p2-kpi-strip {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.p2-kpi {
+  background: #111111;
+  color: #ffffff;
+  border-radius: 10px;
+  padding: 11px 12px;
+}
+.p2-kpi.light {
+  background: #ffffff;
+  color: #111111;
+  border: 1px solid #e4e4e7;
+}
+.p2-kpi-k {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  opacity: 0.72;
+}
+.p2-kpi-v {
+  font-size: 16px;
+  font-weight: 700;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.p2-guide-box {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 10px;
+  padding: 11px 12px;
+  font-size: 12px;
+  color: #78350f;
+  line-height: 1.5;
+  margin-bottom: 12px;
+}
+.p2-guide-box strong { color: #451a03; }
+
+/* MODAL SHEET */
+.p2-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(0, 0, 0, 0.55);
+  display: none;
+  align-items: flex-end;
+  justify-content: center;
+}
+.p2-modal.open { display: flex; }
+.p2-modal-card {
+  width: 100%;
+  max-width: 640px;
+  max-height: 90vh;
+  overflow-y: auto;
+  background: #ffffff;
+  border-radius: 16px 16px 0 0;
+  padding: 16px 16px 26px;
+}
+.p2-modal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #e4e4e7;
+}
+.p2-modal-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #111111;
+}
+.p2-close {
+  border: none;
+  background: #f4f4f5;
+  color: #111;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.p2-empty {
+  text-align: center;
+  padding: 28px 16px;
+  color: #71717a;
+  font-size: 12.5px;
+  background: #ffffff;
+  border: 1px dashed #d4d4d8;
+  border-radius: 12px;
+}
+
+@media print {
+  .p2-screen,
+  .p2-modal,
+  .p2-sync-pill,
+  .p2-editor-bar,
+  .p2-save-bar {
+    display: none !important;
+  }
+}

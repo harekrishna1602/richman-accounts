@@ -1,0 +1,268 @@
+/* Richman Accounts — Phase 3 DIY ITR Dashboard & Rollback Backup */
+
+.p3-itr-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 99px;
+  background: #c9a24b;
+  color: #111111;
+  cursor: pointer;
+  margin-left: 6px;
+  vertical-align: middle;
+}
+.p3-alert-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 99px;
+  background: #b91c1c;
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 700;
+}
+
+.p3-fy-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: #111111;
+  color: #ffffff;
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 12px;
+}
+.p3-fy-bar select {
+  background: #27272a;
+  color: #ffffff;
+  border: 1px solid #3f3f46;
+  border-radius: 8px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.p3-kpi-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.p3-stat {
+  background: #ffffff;
+  border: 1px solid #e4e4e7;
+  border-radius: 12px;
+  padding: 12px;
+}
+.p3-stat.dark {
+  background: #111111;
+  color: #ffffff;
+  border-color: #111111;
+}
+.p3-stat-k {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #71717a;
+}
+.p3-stat.dark .p3-stat-k { color: #a1a1aa; }
+.p3-stat-v {
+  font-size: 17px;
+  font-weight: 700;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.p3-stat-s {
+  font-size: 10.5px;
+  color: #71717a;
+  margin-top: 3px;
+}
+.p3-stat.dark .p3-stat-s { color: #d4d4d8; }
+
+/* GST THRESHOLD METER */
+.p3-meter-track {
+  width: 100%;
+  height: 10px;
+  background: #e4e4e7;
+  border-radius: 99px;
+  overflow: hidden;
+  margin: 8px 0;
+}
+.p3-meter-fill {
+  height: 100%;
+  border-radius: 99px;
+  background: #15803d;
+  transition: width 0.25s ease;
+}
+.p3-meter-fill.warn { background: #d97706; }
+.p3-meter-fill.danger { background: #b91c1c; }
+
+.p3-banner-warn {
+  background: #fff7ed;
+  border: 1px solid #fdba74;
+  color: #9a3412;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  margin-bottom: 12px;
+}
+.p3-banner-ok {
+  background: #f0fdf4;
+  border: 1px solid #86efac;
+  color: #166534;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  margin-bottom: 12px;
+}
+
+/* MONTHLY BAR CHART */
+.p3-bars {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  gap: 4px;
+  align-items: end;
+  height: 92px;
+  padding-top: 10px;
+}
+.p3-bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  justify-content: flex-end;
+}
+.p3-bar-fill {
+  width: 100%;
+  min-height: 3px;
+  border-radius: 3px 3px 0 0;
+  background: #111111;
+}
+.p3-bar-fill.zero { background: #e4e4e7; }
+.p3-bar-lbl {
+  font-size: 9px;
+  color: #71717a;
+  margin-top: 4px;
+  font-weight: 600;
+}
+
+/* PRESUMPTIVE TAX & CHECKLIST */
+.p3-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 7px 0;
+  border-bottom: 1px solid #f4f4f5;
+  font-size: 12.5px;
+  gap: 8px;
+}
+.p3-row:last-child { border-bottom: none; }
+.p3-row strong { font-variant-numeric: tabular-nums; }
+
+.p3-check-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid #f4f4f5;
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.p3-check-item:last-child { border-bottom: none; }
+.p3-check-item input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  margin-top: 1px;
+  accent-color: #111111;
+  flex-shrink: 0;
+}
+.p3-check-item.done span {
+  text-decoration: line-through;
+  color: #71717a;
+}
+
+/* BACKUP PANEL */
+.p3-backup-box textarea {
+  width: 100%;
+  min-height: 76px;
+  border: 1px solid #d4d4d8;
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  background: #fafafa;
+  color: #111111;
+  margin: 8px 0;
+}
+.p3-btn-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+/* PRINTABLE A4 ITR SUMMARY DOSSIER */
+#p3-itr-print-sheet {
+  display: none;
+}
+
+@media print {
+  .p3-itr-pill,
+  #screen-itr {
+    display: none !important;
+  }
+  body.p3-printing-itr #screen-preview,
+  body.p3-printing-itr #screen-editor,
+  body.p3-printing-itr #screen-register,
+  body.p3-printing-itr #screen-clients,
+  body.p3-printing-itr #screen-money,
+  body.p3-printing-itr #screen-cloud,
+  body.p3-printing-itr #screen-updates,
+  body.p3-printing-itr .topbar,
+  body.p3-printing-itr .bottom-nav,
+  body.p3-printing-itr .update-banner {
+    display: none !important;
+  }
+  body.p3-printing-itr #p3-itr-print-sheet {
+    display: block !important;
+    width: 210mm;
+    padding: 16mm 15mm;
+    background: #ffffff;
+    color: #111111;
+    font-family: 'Inter', -apple-system, sans-serif;
+    font-variant-numeric: tabular-nums;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .p3-pt-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 10px;
+    font-size: 8.5pt;
+  }
+  .p3-pt-table th {
+    text-align: left;
+    border-bottom: 1pt solid #111111;
+    padding: 5px 4px;
+    font-size: 7.5pt;
+    text-transform: uppercase;
+    color: #52525b;
+  }
+  .p3-pt-table td {
+    border-bottom: 0.4pt solid #e4e4e7;
+    padding: 5px 4px;
+  }
+  .p3-pt-num { text-align: right; white-space: nowrap; }
+}
