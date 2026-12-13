@@ -1,0 +1,85 @@
+/* Richman Accounts — V1.4.0 Patch Styles (Clickable Footer, Item SAC, Beneficiary Address, Copy Details) */
+
+.v2d-sac-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.v2d-sac-row label {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #52525b;
+  white-space: nowrap;
+  margin: 0;
+}
+.v2d-sac-row input {
+  flex: 1;
+  border: 1px solid #d4d4d8;
+  border-radius: 7px;
+  padding: 6px 8px;
+  font-size: 12px;
+  background: #ffffff;
+  color: #111111;
+}
+
+.v2d-copy-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.v2d-copy-row select {
+  flex: 1;
+  min-width: 0;
+}
+
+.v2d-copy-btn {
+  border: 1px solid #111111;
+  background: #111111;
+  color: #ffffff;
+  border-radius: 8px;
+  padding: 8px 11px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.v2d-copy-btn:active {
+  opacity: 0.85;
+}
+.v2d-copy-btn-light {
+  border: 1px solid #d4d4d8;
+  background: #ffffff;
+  color: #111111;
+  border-radius: 8px;
+  padding: 7px 11px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.v2d-item-sac-tag {
+  display: inline-block;
+  font-size: 9.5px;
+  font-weight: 600;
+  color: #71717a;
+  letter-spacing: 0.03em;
+  margin-top: 2px;
+}
+
+.v2d-footer-link {
+  color: inherit !important;
+  text-decoration: none !important;
+  border-bottom: 0.5px solid #d4d4d8;
+  padding-bottom: 1px;
+}
+
+@media print {
+  .v2d-copy-btn,
+  .v2d-copy-btn-light,
+  .v2d-sac-row {
+    display: none !important;
+  }
+}
