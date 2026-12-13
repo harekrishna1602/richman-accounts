@@ -1,0 +1,154 @@
+/* Richman Accounts — V2 Phase A Styles (Custom Dialogs + Zoomable PDF Preview) */
+
+.v2a-dialog-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(17, 17, 17, 0.62);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.v2a-dialog-overlay.open { display: flex; }
+
+.v2a-dialog-box {
+  width: 100%;
+  max-width: 340px;
+  background: #ffffff;
+  border-radius: 14px;
+  padding: 18px 16px 14px;
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.28);
+}
+.v2a-dialog-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #111111;
+  margin-bottom: 6px;
+}
+.v2a-dialog-msg {
+  font-size: 12.5px;
+  color: #52525b;
+  line-height: 1.5;
+  white-space: pre-line;
+  margin-bottom: 16px;
+}
+.v2a-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.v2a-btn-cancel {
+  border: 1px solid #d4d4d8;
+  background: #ffffff;
+  color: #27272a;
+  border-radius: 8px;
+  padding: 9px 14px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.v2a-btn-confirm {
+  border: none;
+  background: #111111;
+  color: #ffffff;
+  border-radius: 8px;
+  padding: 9px 15px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.v2a-btn-confirm.danger {
+  background: #b91c1c;
+}
+
+/* ZOOMABLE PDF PREVIEW CONTROLS */
+.v2a-zoom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #18181b;
+  color: #ffffff;
+  border-radius: 10px;
+  padding: 7px 10px;
+  margin-bottom: 8px;
+  font-size: 11.5px;
+}
+.v2a-zoom-btns {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+.v2a-zoom-btns button {
+  border: 1px solid #3f3f46;
+  background: #27272a;
+  color: #ffffff;
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.v2a-zoom-stage {
+  position: relative;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  background: #d4d4d8;
+  border-radius: 12px;
+  padding: 10px;
+  touch-action: pan-x pan-y;
+}
+.v2a-zoom-sizer {
+  position: relative;
+  margin: 0 auto;
+  overflow: hidden;
+}
+.v2a-zoom-sizer > #invoice-sheet {
+  transform-origin: top left;
+  margin: 0 !important;
+}
+
+/* SAVED PDF QUICK BAR */
+.v2a-saved-bar {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #f0fdf4;
+  border: 1px solid #86efac;
+  color: #166534;
+  border-radius: 10px;
+  padding: 9px 11px;
+  margin-bottom: 10px;
+  font-size: 11.5px;
+}
+.v2a-saved-bar.show { display: flex; }
+
+.v2a-lock-card {
+  background: #ffffff;
+  border: 1px solid #e4e4e7;
+  border-radius: 12px;
+  padding: 13px;
+  margin-bottom: 12px;
+}
+
+@media print {
+  .v2a-dialog-overlay,
+  .v2a-zoom-bar,
+  .v2a-saved-bar,
+  .v2a-lock-card {
+    display: none !important;
+  }
+  .v2a-zoom-stage,
+  .v2a-zoom-sizer {
+    width: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+  }
+  .v2a-zoom-sizer > #invoice-sheet {
+    transform: none !important;
+  }
+}

@@ -1,16 +1,11 @@
 /**
- * Richman Accounts by Studio Mogli — Universal Google Sheet & Drive Sync Bridge (Phase 2)
+ * Richman Accounts by Studio Mogli — Universal Google Sheet & Drive Sync Bridge (v2.1.0)
  *
- * SETUP (60 seconds):
- * 1. Create a new Google Sheet in your Google Drive (name it e.g. "Richman Accounts Ledger").
- * 2. Open Extensions -> Apps Script.
- * 3. Delete any existing code and paste this entire file. Save (Ctrl+S).
- * 4. Click Deploy -> New deployment -> Select type: Web app.
- *    - Description: Richman Accounts Sync v1
- *    - Execute as: Me
- *    - Who has access: Anyone
- * 5. Click Deploy, authorize Drive & Sheets permissions, and copy the Web App URL.
- * 6. Paste that Web App URL into Richman Accounts -> Cloud Sync tab.
+ * UPGRADE NOTES (v2.1.0):
+ * - ScriptLock + ScriptProperties prevents duplicate "Richman Accounts" Drive folders.
+ * - Automatically protects all 5 tabs (Invoices, Payments_Received, Clients, Expenses, Settings)
+ *   so shared teammates cannot accidentally break headers or edit rows manually.
+ * - Supports automatic Invoice PDF saving & replacement inside FY XX-XX / Invoices.
  */
 
 var SHEET_SCHEMAS = {
@@ -49,7 +44,7 @@ function doGet(e) {
     return jsonOut_({
       ok: true,
       app: 'Richman Accounts Sync Bridge',
-      version: '2.0.0',
+      version: '2.1.0',
       spreadsheetName: info.name,
       spreadsheetUrl: info.url
     });
@@ -59,28 +54,48 @@ function doGet(e) {
 }
 
 function doPost(e) {
+  var lock = LockService.getScriptLock();
+  var gotLock = false;
   try {
+    gotLock = lock.tryLock(25000);
+    if (!gotLock) {
+      return jsonOut_({ ok: false, error: 'Sync busy with another request. Please try again in 2 seconds.' });
+    }
+
     ensureAllSheets_();
     var raw = (e && e.postData && e.postData.contents) ? e.postData.contents : '{}';
     var req = JSON.parse(raw);
     var action = req.action || 'ping';
-    var driveFolderId = extractFolderId_(req.driveFolderId || getSetting_('driveFolderId') || '');
+    var requestedFolderId = extractFolderId_(req.driveFolderId || '');
+    var driveFolderId = requestedFolderId || getCachedRootFolderId_();
 
-    if (req.driveFolderId !== undefined) {
-      setSetting_('driveFolderId', driveFolderId);
+    if (requestedFolderId) {
+      saveRootFolderId_(requestedFolderId);
     }
 
     switch (action) {
       case 'ping':
       case 'setup': {
         var rootFolder = getOrCreateRootFolder_(driveFolderId);
-        setSetting_('driveFolderId', rootFolder.getId());
+        saveRootFolderId_(rootFolder.getId());
+        var lockInfo = protectAllSheets_(Boolean(req.warningOnly));
         return jsonOut_({
           ok: true,
+          version: '2.1.0',
           spreadsheetName: SpreadsheetApp.getActiveSpreadsheet().getName(),
           driveFolderId: rootFolder.getId(),
           driveFolderUrl: rootFolder.getUrl(),
+          protectedTabs: lockInfo.protectedCount,
           counts: getCounts_()
+        });
+      }
+
+      case 'lockSheets': {
+        var resLock = protectAllSheets_(Boolean(req.warningOnly));
+        return jsonOut_({
+          ok: true,
+          protectedTabs: resLock.protectedCount,
+          mode: resLock.mode
         });
       }
 
@@ -95,11 +110,35 @@ function doPost(e) {
 
         if (req.pdfFile && req.pdfFile.base64) {
           var invFolder = getFySubfolder_(driveFolderId, inv.fy, 'Invoices');
-          inv.pdfLink = saveBase64File_(invFolder, req.pdfFile.name || (inv.voucherNo + '.pdf'), req.pdfFile.mimeType || 'application/pdf', req.pdfFile.base64);
+          var safeInvName = (req.pdfFile.name || (String(inv.voucherNo || inv.invoiceId).replace(/[^a-zA-Z0-9_-]/g, '_') + '.pdf'));
+          inv.pdfLink = saveOrReplaceBase64File_(invFolder, safeInvName, req.pdfFile.mimeType || 'application/pdf', req.pdfFile.base64);
         }
 
         upsertRow_('Invoices', 'invoiceId', inv);
         return jsonOut_({ ok: true, invoice: inv });
+      }
+
+      case 'uploadInvoicePdf': {
+        var pdfFile = req.pdfFile;
+        if (!pdfFile || !pdfFile.base64) {
+          return jsonOut_({ ok: false, error: 'No PDF content provided' });
+        }
+        var fyVal = req.fy || computeFY_(req.issueDate || '');
+        var targetFolder = getFySubfolder_(driveFolderId, fyVal, 'Invoices');
+        var fileName = pdfFile.name || (String(req.voucherNo || req.invoiceId || 'Invoice').replace(/[^a-zA-Z0-9_-]/g, '_') + '.pdf');
+        var pdfUrl = saveOrReplaceBase64File_(targetFolder, fileName, 'application/pdf', pdfFile.base64);
+
+        var updatedInvoice = null;
+        if (req.invoiceId) {
+          var foundInv = findRowObj_('Invoices', 'invoiceId', req.invoiceId);
+          if (foundInv) {
+            foundInv.pdfLink = pdfUrl;
+            foundInv.updatedAt = new Date().toISOString();
+            upsertRow_('Invoices', 'invoiceId', foundInv);
+            updatedInvoice = foundInv;
+          }
+        }
+        return jsonOut_({ ok: true, pdfLink: pdfUrl, invoice: updatedInvoice });
       }
 
       case 'voidInvoice': {
@@ -132,7 +171,7 @@ function doPost(e) {
           var firaFolder = getFySubfolder_(driveFolderId, pay.fy, 'e-FIRA');
           var safePrefix = (pay.voucherNo || pay.paymentId).replace(/[^a-zA-Z0-9_-]/g, '_');
           var fName = req.efiraFile.name || ('eFIRA_' + safePrefix + '.pdf');
-          pay.efiraLink = saveBase64File_(firaFolder, fName, req.efiraFile.mimeType || 'application/pdf', req.efiraFile.base64);
+          pay.efiraLink = saveOrReplaceBase64File_(firaFolder, fName, req.efiraFile.mimeType || 'application/pdf', req.efiraFile.base64);
         }
 
         pay.efiraStatus = (pay.efiraLink || pay.efiraNo) ? 'Attached' : 'Pending';
@@ -154,7 +193,7 @@ function doPost(e) {
           var fyStr = pObj.fy || computeFY_(pObj.paymentDate);
           var fFolder = getFySubfolder_(driveFolderId, fyStr, 'e-FIRA');
           var fname = req.efiraFile.name || ('eFIRA_' + pObj.paymentId + '.pdf');
-          pObj.efiraLink = saveBase64File_(fFolder, fname, req.efiraFile.mimeType || 'application/pdf', req.efiraFile.base64);
+          pObj.efiraLink = saveOrReplaceBase64File_(fFolder, fname, req.efiraFile.mimeType || 'application/pdf', req.efiraFile.base64);
         }
         pObj.efiraStatus = (pObj.efiraLink || pObj.efiraNo) ? 'Attached' : 'Pending';
         upsertRow_('Payments_Received', 'paymentId', pObj);
@@ -191,7 +230,7 @@ function doPost(e) {
         if (req.receiptFile && req.receiptFile.base64) {
           var expFolder = getFySubfolder_(driveFolderId, exp.fy, 'Expenses');
           var rName = req.receiptFile.name || ('Receipt_' + exp.expenseId + '.pdf');
-          exp.receiptLink = saveBase64File_(expFolder, rName, req.receiptFile.mimeType || 'application/pdf', req.receiptFile.base64);
+          exp.receiptLink = saveOrReplaceBase64File_(expFolder, rName, req.receiptFile.mimeType || 'application/pdf', req.receiptFile.base64);
         }
 
         upsertRow_('Expenses', 'expenseId', exp);
@@ -216,7 +255,44 @@ function doPost(e) {
     }
   } catch (err) {
     return jsonOut_({ ok: false, error: String(err) });
+  } finally {
+    if (gotLock) {
+      try { lock.releaseLock(); } catch (e) {}
+    }
   }
+}
+
+/* ==================== SHEET PROTECTION ==================== */
+
+function protectAllSheets_(warningOnly) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var count = 0;
+  var mode = warningOnly ? 'warning-only' : 'owner-only-locked';
+  var me = Session.getEffectiveUser();
+
+  Object.keys(SHEET_SCHEMAS).forEach(function(name) {
+    var sheet = ss.getSheetByName(name);
+    if (!sheet) return;
+    try {
+      var existing = sheet.getProtections(SpreadsheetApp.ProtectionType.SHEET);
+      existing.forEach(function(p) {
+        if (p.canEdit()) p.remove();
+      });
+
+      var prot = sheet.protect().setDescription('Richman Accounts Managed Tab — edit through the app only');
+      if (warningOnly) {
+        prot.setWarningOnly(true);
+      } else {
+        prot.addEditor(me);
+        prot.removeEditors(prot.getEditors());
+        if (prot.canDomainEdit()) prot.setDomainEdit(false);
+      }
+      count++;
+    } catch (err) {
+      // Ignore protection failure on restricted workspaces
+    }
+  });
+  return { protectedCount: count, mode: mode };
 }
 
 /* ==================== HELPERS ==================== */
@@ -395,11 +471,23 @@ function setSetting_(key, value) {
   });
 }
 
+function getCachedRootFolderId_() {
+  var propId = PropertiesService.getScriptProperties().getProperty('RA_ROOT_FOLDER_ID');
+  if (propId) return propId;
+  return getSetting_('driveFolderId') || '';
+}
+
+function saveRootFolderId_(folderId) {
+  if (!folderId) return;
+  PropertiesService.getScriptProperties().setProperty('RA_ROOT_FOLDER_ID', folderId);
+  setSetting_('driveFolderId', folderId);
+}
+
 function computeFY_(dateStr) {
   var d = dateStr ? new Date(dateStr) : new Date();
   if (isNaN(d.getTime())) d = new Date();
   var y = d.getFullYear();
-  var m = d.getMonth() + 1; // 1-12
+  var m = d.getMonth() + 1;
   var startYear = m >= 4 ? y : y - 1;
   var endShort = String(startYear + 1).slice(-2);
   return 'FY ' + startYear + '-' + endShort;
@@ -416,17 +504,40 @@ function extractFolderId_(input) {
 }
 
 function getOrCreateRootFolder_(folderId) {
-  if (folderId) {
-    try { return DriveApp.getFolderById(folderId); } catch (e) {}
+  var candidates = [folderId, getCachedRootFolderId_()];
+  for (var i = 0; i < candidates.length; i++) {
+    var cid = candidates[i];
+    if (cid) {
+      try {
+        var f = DriveApp.getFolderById(cid);
+        if (f && !f.isTrashed()) {
+          saveRootFolderId_(f.getId());
+          return f;
+        }
+      } catch (e) {}
+    }
   }
+
   var it = DriveApp.getFoldersByName('Richman Accounts');
-  if (it.hasNext()) return it.next();
-  return DriveApp.createFolder('Richman Accounts');
+  while (it.hasNext()) {
+    var existing = it.next();
+    if (!existing.isTrashed()) {
+      saveRootFolderId_(existing.getId());
+      return existing;
+    }
+  }
+
+  var created = DriveApp.createFolder('Richman Accounts');
+  saveRootFolderId_(created.getId());
+  return created;
 }
 
 function getOrCreateChildFolder_(parent, name) {
   var it = parent.getFoldersByName(name);
-  if (it.hasNext()) return it.next();
+  while (it.hasNext()) {
+    var f = it.next();
+    if (!f.isTrashed()) return f;
+  }
   return parent.createFolder(name);
 }
 
@@ -436,10 +547,20 @@ function getFySubfolder_(rootFolderId, fyStr, categoryName) {
   return getOrCreateChildFolder_(fyFolder, categoryName);
 }
 
-function saveBase64File_(folder, fileName, mimeType, base64Data) {
+function saveOrReplaceBase64File_(folder, fileName, mimeType, base64Data) {
   var cleanB64 = String(base64Data).replace(/^data:[^;]+;base64,/, '');
   var bytes = Utilities.base64Decode(cleanB64);
   var blob = Utilities.newBlob(bytes, mimeType, fileName);
+
+  // Replace existing file of same name so re-downloads don't duplicate files in Drive
+  var existingIt = folder.getFilesByName(fileName);
+  while (existingIt.hasNext()) {
+    var oldFile = existingIt.next();
+    if (!oldFile.isTrashed()) {
+      oldFile.setTrashed(true);
+    }
+  }
+
   var file = folder.createFile(blob);
   return file.getUrl();
 }
