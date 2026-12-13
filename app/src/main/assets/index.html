@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Richman Accounts — Studio Mogli</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Dancing+Script:wght@600&family=Great+Vibes&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #f4f4f5;
+    --card: #ffffff;
+    --ink: #111111;
+    --muted: #6b7280;
+    --line: #e4e4e7;
+    --accent: #111111;
+    --gold: #c9a24b;
+    --danger: #b91c1c;
+    --ok: #15803d;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    padding-bottom: 84px;
+  }
+
+  /* APP CHROME */
+  .topbar {
+    position: sticky; top: 0; z-index: 40;
+    background: #111111; color: #ffffff;
+    padding: 14px 16px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .brand-title { font-weight: 700; font-size: 15px; letter-spacing: 0.04em; text-transform: uppercase; }
+  .brand-sub { font-size: 10px; color: #a1a1aa; letter-spacing: 0.08em; text-transform: uppercase; margin-top: 2px; }
+  .lang-pills { display: flex; gap: 4px; background: #27272a; padding: 3px; border-radius: 8px; }
+  .lang-pills button {
+    border: none; background: transparent; color: #a1a1aa;
+    font-size: 11px; font-weight: 600; padding: 5px 8px; border-radius: 6px; cursor: pointer;
+  }
+  .lang-pills button.active { background: #ffffff; color: #111111; }
+
+  .update-banner {
+    display: none; background: #18181b; color: #fff; padding: 10px 16px;
+    border-bottom: 1px solid #27272a; font-size: 12px;
+    align-items: center; justify-content: space-between; gap: 8px;
+  }
+  .update-banner.show { display: flex; }
+  .update-banner button {
+    border: none; border-radius: 6px; padding: 6px 10px; font-size: 11px; font-weight: 600; cursor: pointer;
+  }
+  .btn-gold { background: var(--gold); color: #111; }
+  .btn-ghost { background: transparent; color: #a1a1aa; }
+
+  .screen { display: none; padding: 14px; max-width: 820px; margin: 0 auto; }
+  .screen.active { display: block; }
+
+  .card {
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 12px; padding: 14px; margin-bottom: 12px;
+  }
+  .card-title {
+    font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--muted);
+    margin: 0 0 12px 0; display: flex; justify-content: space-between; align-items: center;
+  }
+
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .field { margin-bottom: 10px; }
+  .field label { display: block; font-size: 11px; font-weight: 600; color: #3f3f46; margin-bottom: 4px; }
+  .field input, .field select, .field textarea {
+    width: 100%; border: 1px solid #d4d4d8; border-radius: 8px;
+    padding: 9px 10px; font-size: 13px; font-family: inherit; background: #fff; color: #111;
+  }
+  .field textarea { resize: vertical; min-height: 58px; }
+
+  .toggle-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 0; border-bottom: 1px solid #f4f4f5; font-size: 13px;
+  }
+  .toggle-row:last-child { border-bottom: none; }
+  .toggle-row input[type="checkbox"] { width: 18px; height: 18px; accent-color: #111111; }
+
+  .item-row {
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 8px; background: #fafafa;
+  }
+  .item-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 11px; font-weight: 700; color: var(--muted); }
+  .btn-del { border: none; background: transparent; color: var(--danger); font-size: 12px; font-weight: 600; cursor: pointer; }
+
+  .btn-primary {
+    width: 100%; border: none; border-radius: 10px; padding: 12px 14px;
+    background: #111111; color: #ffffff; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .btn-outline {
+    width: 100%; border: 1px solid #111111; border-radius: 10px; padding: 11px 14px;
+    background: #ffffff; color: #111111; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .btn-wa {
+    width: 100%; border: none; border-radius: 10px; padding: 12px 14px;
+    background: #16a34a; color: #ffffff; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .action-bar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
+
+  /* BOTTOM NAV */
+  .bottom-nav {
+    position: fixed; bottom: 0; left: 0; right: 0; z-index: 50;
+    background: #ffffff; border-top: 1px solid var(--line);
+    display: grid; grid-template-columns: 1fr 1fr 1fr; padding: 8px 6px 10px;
+  }
+  .bottom-nav button {
+    border: none; background: transparent; color: var(--muted);
+    font-size: 11px; font-weight: 600; padding: 6px 4px; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 3px;
+  }
+  .bottom-nav button.active { color: #111111; }
+  .bottom-nav .dot { width: 5px; height: 5px; border-radius: 50%; background: transparent; }
+  .bottom-nav button.active .dot { background: #111111; }
+
+  /* SWISS-EDITORIAL LUXURY A4 INVOICE */
+  .preview-wrap {
+    overflow-x: auto; -webkit-overflow-scrolling: touch;
+    background: #d4d4d8; padding: 12px; border-radius: 12px;
+  }
+  #invoice-sheet {
+    width: 210mm; min-height: 297mm;
+    background: #ffffff; color: #111111;
+    margin: 0 auto; padding: 18mm 17mm 15mm 17mm;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.14);
+    display: flex; flex-direction: column; justify-content: space-between;
+    position: relative;
+    font-variant-numeric: tabular-nums;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .inv-top-bar { height: 3pt; width: 100%; background: var(--accent); margin-bottom: 18px; }
+  .inv-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; padding-bottom: 18px; border-bottom: 0.5pt solid #d4d4d8; }
+  .inv-brand-name { font-size: 20pt; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; color: #111111; }
+  .inv-brand-legal { font-size: 8.5pt; color: #52525b; margin-top: 3px; font-weight: 500; }
+  .inv-brand-meta { font-size: 8.5pt; color: #6b7280; margin-top: 8px; line-height: 1.5; }
+  .inv-doc-block { text-align: right; }
+  .inv-doc-type { font-size: 22pt; font-weight: 300; letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); line-height: 1; }
+  .inv-doc-sub { font-size: 8pt; letter-spacing: 0.12em; text-transform: uppercase; color: #71717a; margin-top: 4px; }
+  .inv-meta-grid { margin-top: 12px; display: inline-grid; grid-template-columns: auto auto; gap: 4px 14px; font-size: 8.5pt; text-align: right; }
+  .inv-meta-k { color: #71717a; text-transform: uppercase; font-size: 7.5pt; letter-spacing: 0.05em; align-self: center; }
+  .inv-meta-v { font-weight: 600; color: #111111; }
+  .inv-status-pill {
+    display: inline-block; margin-top: 8px; padding: 3px 9px; border-radius: 3px;
+    font-size: 7.5pt; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+    border: 0.75pt solid #111111; color: #111111;
+  }
+  .inv-status-pill.paid { border-color: #15803d; color: #15803d; background: #f0fdf4; }
+  .inv-status-pill.partial { border-color: #b45309; color: #b45309; background: #fffbeb; }
+
+  .inv-parties { display: grid; grid-template-columns: 1.2fr 1fr; gap: 24px; padding: 16px 0; border-bottom: 0.5pt solid #e4e4e7; }
+  .inv-sec-label { font-size: 7.5pt; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: #71717a; margin-bottom: 6px; }
+  .inv-client-name { font-size: 11.5pt; font-weight: 600; color: #111111; }
+  .inv-client-meta { font-size: 8.5pt; color: #52525b; line-height: 1.55; margin-top: 3px; }
+  .inv-export-box { background: #fafafa; border-left: 2pt solid var(--accent); padding: 8px 10px; font-size: 8pt; color: #3f3f46; line-height: 1.5; }
+
+  .inv-table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+  .inv-table th {
+    text-align: left; font-size: 7.5pt; font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; color: #71717a;
+    padding: 8px 4px; border-bottom: 1pt solid #111111;
+  }
+  .inv-table td {
+    padding: 11px 4px; border-bottom: 0.5pt solid #e4e4e7;
+    vertical-align: top; font-size: 9pt;
+  }
+  .inv-table .num { text-align: right; white-space: nowrap; }
+  .inv-item-title { font-weight: 600; color: #111111; font-size: 9.5pt; }
+  .inv-item-desc { font-size: 8pt; color: #6b7280; margin-top: 3px; line-height: 1.45; white-space: pre-line; }
+
+  .inv-summary-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 24px; margin-top: 18px; align-items: start; }
+  .inv-pay-box { border: 0.5pt solid #d4d4d8; padding: 12px 13px; border-radius: 4px; background: #fafafa; }
+  .inv-pay-line { display: flex; justify-content: space-between; gap: 10px; font-size: 8.2pt; padding: 3px 0; border-bottom: 0.4pt solid #e4e4e7; }
+  .inv-pay-line:last-of-type { border-bottom: none; }
+  .inv-pay-k { color: #71717a; }
+  .inv-pay-v { font-weight: 600; color: #111111; text-align: right; }
+  .inv-ach-warn {
+    margin-top: 8px; padding: 6px 8px; background: #111111; color: #ffffff;
+    font-size: 7.5pt; font-weight: 600; letter-spacing: 0.04em; border-radius: 3px;
+  }
+  .inv-wise-note { margin-top: 7px; font-size: 7.6pt; color: #52525b; line-height: 1.45; }
+
+  .inv-totals-row { display: flex; justify-content: space-between; font-size: 9pt; padding: 5px 0; color: #3f3f46; }
+  .inv-totals-row.grand {
+    border-top: 1pt solid #111111; margin-top: 6px; padding-top: 8px;
+    font-size: 11.5pt; font-weight: 700; color: #111111;
+  }
+  .inv-advance-hero {
+    margin-top: 10px; padding: 11px 12px; border-radius: 4px;
+    background: #111111; color: #ffffff;
+  }
+  .inv-adv-row { display: flex; justify-content: space-between; align-items: baseline; }
+  .inv-adv-label { font-size: 7.5pt; letter-spacing: 0.08em; text-transform: uppercase; color: #d4d4d8; }
+  .inv-adv-amt { font-size: 15pt; font-weight: 700; color: #ffffff; }
+  .inv-adv-bal {
+    margin-top: 6px; padding-top: 6px; border-top: 0.5pt solid #3f3f46;
+    display: flex; justify-content: space-between; font-size: 8pt; color: #d4d4d8;
+  }
+
+  .inv-bottom { margin-top: 24px; padding-top: 14px; border-top: 0.5pt solid #e4e4e7; }
+  .inv-sign-row { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; }
+  .inv-notes { flex: 1; font-size: 8pt; color: #52525b; line-height: 1.5; white-space: pre-line; }
+  .inv-sig-block { width: 210px; text-align: center; position: relative; min-height: 88px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+  .inv-stamp-layer { position: relative; width: 140px; height: 92px; display: flex; align-items: center; justify-content: center; }
+  .inv-sig-text {
+    position: absolute; z-index: 2; font-size: 23pt; color: #111111;
+    transform: rotate(-5deg); white-space: nowrap; pointer-events: none;
+  }
+  .inv-sig-caption { border-top: 0.5pt solid #a1a1aa; width: 100%; padding-top: 4px; font-size: 7.5pt; color: #52525b; margin-top: 2px; }
+  .inv-brand-footer {
+    margin-top: 14px; text-align: center; font-size: 7pt; color: #a1a1aa; letter-spacing: 0.04em;
+  }
+  .inv-brand-footer a { color: #71717a; text-decoration: none; }
+
+  /* UPDATES SCREEN */
+  .release-card { border: 1px solid var(--line); border-radius: 10px; padding: 12px; margin-bottom: 10px; background: #fff; }
+  .release-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; }
+  .badge { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 99px; text-transform: uppercase; }
+  .badge-cur { background: #111; color: #fff; }
+  .badge-new { background: #fef3c7; color: #92400e; }
+  .badge-old { background: #f4f4f5; color: #52525b; }
+  .release-notes { font-size: 12px; color: #52525b; margin: 6px 0 10px; white-space: pre-line; }
+
+  /* PRINT ENGINE — ONLY SHOW PURE A4 INVOICE */
+  @page { size: A4 portrait; margin: 0; }
+  @media print {
+    body { background: #ffffff; padding: 0; margin: 0; }
+    .topbar, .update-banner, .bottom-nav, .action-bar, #screen-editor, #screen-updates { display: none !important; }
+    #screen-preview { display: block !important; padding: 0 !important; max-width: none !important; }
+    .preview-wrap { background: #ffffff !important; padding: 0 !important; border-radius: 0 !important; overflow: visible !important; }
+    #invoice-sheet {
+      width: 210mm !important; min-height: 297mm !important;
+      box-shadow: none !important; margin: 0 !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div>
+    <div class="brand-title">Richman Accounts</div>
+    <div class="brand-sub">By Studio Mogli · <span id="ver-pill">v1.0.0</span></div>
+  </div>
+  <div class="lang-pills">
+    <button id="lang-en" class="active" onclick="setLang('en')">EN</button>
+    <button id="lang-es" onclick="setLang('es')">ES</button>
+    <button id="lang-dual" onclick="setLang('dual')">EN+ES</button>
+  </div>
+</div>
+
+<div id="update-banner" class="update-banner">
+  <span id="update-banner-text">New update available</span>
+  <div style="display:flex; gap:6px;">
+    <button class="btn-gold" onclick="openTab('updates')">Update</button>
+    <button class="btn-ghost" onclick="skipLatestUpdate()">Skip</button>
+  </div>
+</div>
+
+<!-- SCREEN 1: INVOICE EDITOR -->
+<div id="screen-editor" class="screen active">
+
+  <div class="card">
+    <div class="card-title">
+      <span>1. Brand &amp; Saved Header</span>
+      <button class="btn-del" style="color:#111" onclick="saveDefaults()">Save Defaults</button>
+    </div>
+    <div class="grid-2">
+      <div class="field"><label>Brand / Studio Name</label><input id="f_brand" oninput="syncState()" /></div>
+      <div class="field"><label>Proprietor / Legal Name</label><input id="f_legal" oninput="syncState()" /></div>
+    </div>
+    <div class="grid-2">
+      <div class="field"><label>Email</label><input id="f_email" oninput="syncState()" /></div>
+      <div class="field"><label>Phone / WhatsApp</label><input id="f_phone" oninput="syncState()" /></div>
+    </div>
+    <div class="grid-2">
+      <div class="field"><label>Website</label><input id="f_web" oninput="syncState()" /></div>
+      <div class="field"><label>Accent Color</label><input id="f_accent" type="color" style="height:38px;padding:3px;" oninput="syncState()" /></div>
+    </div>
+    <div class="field"><label>Business Address</label><input id="f_address" oninput="syncState()" /></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span>2. Voucher &amp; Compliance</span>
+      <button class="btn-del" style="color:#111" onclick="bumpVoucher()">Next #</button>
+    </div>
+    <div class="grid-2">
+      <div class="field"><label>Document Type</label>
+        <select id="f_doctype" onchange="syncState()">
+          <option value="invoice">Invoice / Factura</option>
+          <option value="proforma">Proforma / Cotización</option>
+          <option value="receipt">Receipt / Recibo</option>
+        </select>
+      </div>
+      <div class="field"><label>Voucher Number</label><input id="f_voucher" oninput="syncState()" /></div>
+    </div>
+    <div class="grid-3">
+      <div class="field"><label>Issue Date</label><input id="f_date" type="date" onchange="syncState()" /></div>
+      <div class="field"><label>Due Date</label><input id="f_due" type="date" onchange="syncState()" /></div>
+      <div class="field"><label>Currency</label>
+        <select id="f_currency" onchange="syncState()">
+          <option value="USD">USD ($)</option>
+          <option value="INR">INR (₹)</option>
+          <option value="EUR">EUR (€)</option>
+          <option value="MXN">MXN ($)</option>
+          <option value="DOP">DOP (RD$)</option>
+        </select>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div class="field"><label>SAC Code (IT/Web Export)</label><input id="f_sac" oninput="syncState()" /></div>
+      <div class="field"><label>Tax / Udyam ID (Optional)</label><input id="f_taxid" oninput="syncState()" /></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">3. Client Details</div>
+    <div class="grid-2">
+      <div class="field"><label>Client Name</label><input id="f_cname" oninput="syncState()" /></div>
+      <div class="field"><label>Company</label><input id="f_ccompany" oninput="syncState()" /></div>
+    </div>
+    <div class="grid-2">
+      <div class="field"><label>WhatsApp (with Country Code)</label><input id="f_cphone" placeholder="+1809..." oninput="syncState()" /></div>
+      <div class="field"><label>Email</label><input id="f_cemail" oninput="syncState()" /></div>
+    </div>
+    <div class="grid-2">
+      <div class="field"><label>City &amp; Country</label><input id="f_caddr" oninput="syncState()" /></div>
+      <div class="field"><label>Client Tax ID (RNC/RFC/EIN)</label><input id="f_ctax" oninput="syncState()" /></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">
+      <span>4. Line Items</span>
+      <button class="btn-del" style="color:#111" onclick="addItem()">+ Add Item</button>
+    </div>
+    <div id="items-editor"></div>
+    <div class="grid-3" style="margin-top:8px;">
+      <div class="field"><label>Discount (%)</label><input id="f_discount" type="number" min="0" max="100" step="0.5" oninput="syncState()" /></div>
+      <div class="field"><label>Tax / GST (%)</label><input id="f_tax" type="number" min="0" max="50" step="0.5" oninput="syncState()" /></div>
+      <div class="field"><label>Advance (%)</label><input id="f_advpct" type="number" min="0" max="100" step="5" oninput="syncState()" /></div>
+    </div>
+    <div class="field">
+      <label>Amount Already Paid (for 2nd-half balance invoice)</label>
+      <input id="f_paid" type="number" min="0" step="0.01" oninput="syncState()" />
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">5. Payment Details (Infinity ACH + Wise)</div>
+    <div class="grid-2">
+      <div class="field"><label>Account Holder</label><input id="f_ach_holder" oninput="syncState()" /></div>
+      <div class="field"><label>Bank Name</label><input id="f_ach_bank" oninput="syncState()" /></div>
+    </div>
+    <div class="grid-3">
+      <div class="field"><label>ACH Routing #</label><input id="f_ach_routing" oninput="syncState()" /></div>
+      <div class="field"><label>Account #</label><input id="f_ach_acct" oninput="syncState()" /></div>
+      <div class="field"><label>Account Type</label><input id="f_ach_type" oninput="syncState()" /></div>
+    </div>
+    <div class="field"><label>Wise Fallback Note</label><input id="f_wise" oninput="syncState()" /></div>
+    <div class="field"><label>Terms &amp; Notes</label><textarea id="f_notes" oninput="syncState()"></textarea></div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">6. Vector Stamp &amp; Typed Signature</div>
+    <div class="grid-2">
+      <div class="field"><label>Signatory Name (Typed)</label><input id="f_signame" oninput="syncState()" /></div>
+      <div class="field"><label>Stamp City / Subtitle</label><input id="f_stampcity" oninput="syncState()" /></div>
+    </div>
+    <div class="grid-3">
+      <div class="field"><label>Stamp Shape</label>
+        <select id="f_stampshape" onchange="syncState()">
+          <option value="circle">Circular Seal</option>
+          <option value="box">Rectangular Box</option>
+        </select>
+      </div>
+      <div class="field"><label>Stamp Ink</label>
+        <select id="f_stampcolor" onchange="syncState()">
+          <option value="#1B365D">Navy Blue</option>
+          <option value="#111111">Charcoal</option>
+          <option value="#8B1E1E">Crimson</option>
+        </select>
+      </div>
+      <div class="field"><label>Signature Font</label>
+        <select id="f_sigfont" onchange="syncState()">
+          <option value="'Great Vibes', cursive">Executive</option>
+          <option value="'Dancing Script', cursive">Classic Script</option>
+          <option value="'Caveat', cursive">Modern Ink</option>
+        </select>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">7. Toggleable Visibility</div>
+    <div class="toggle-row"><span>Show Proprietor / Legal Name</span><input id="t_legal" type="checkbox" onchange="syncState()" /></div>
+    <div class="toggle-row"><span>Show SAC &amp; Zero-Rated Export Box</span><input id="t_export" type="checkbox" onchange="syncState()" /></div>
+    <div class="toggle-row"><span>Show Tax / Udyam ID</span><input id="t_taxid" type="checkbox" onchange="syncState()" /></div>
+    <div class="toggle-row"><span>Show Qty &amp; Rate Columns (Off = Flat Fee)</span><input id="t_qty" type="checkbox" onchange="syncState()" /></div>
+    <div class="toggle-row"><span>Show Advance Split Box</span><input id="t_advance" type="checkbox" onchange="syncState()" /></div>
+    <div class="toggle-row"><span>Show "ACH Only — No Fedwire" Warning</span><input id="t_nofedwire" type="checkbox" onchange="syncState()" /></div>
+    <div class="toggle-row"><span>Show Wise Fallback Note</span><input id="t_wise" type="checkbox" onchange="syncState()" /></div>
+    <div class="toggle-row"><span>Show Vector Stamp &amp; Signature</span><input id="t_stamp" type="checkbox" onchange="syncState()" /></div>
+    <div class="toggle-row"><span>Show "Richman Accounts · studiomogli.com" Footer</span><input id="t_footer" type="checkbox" onchange="syncState()" /></div>
+  </div>
+
+  <button class="btn-primary" onclick="openTab('preview')">Preview Luxury PDF →</button>
+</div>
+
+<!-- SCREEN 2: LIVE A4 PREVIEW & PDF EXPORT -->
+<div id="screen-preview" class="screen">
+  <div class="action-bar">
+    <button class="btn-primary" onclick="exportVectorPdf()">Export Vector PDF</button>
+    <button class="btn-wa" onclick="shareWhatsApp()">WhatsApp Client</button>
+  </div>
+  <div class="preview-wrap">
+    <div id="invoice-sheet"></div>
+  </div>
+</div>
+
+<!-- SCREEN 3: GITHUB UPDATES & ROLLBACK -->
+<div id="screen-updates" class="screen">
+  <div class="card">
+    <div class="card-title">App Version &amp; GitHub Releases</div>
+    <p style="font-size:13px;margin:0 0 10px;">
+      Installed Version: <strong id="installed-ver">v1.0.0</strong>
+    </p>
+    <p style="font-size:12px;color:#52525b;margin:0 0 12px;line-height:1.5;">
+      Upgrades install directly on top of your app. To roll back to an older release, save your backup settings, uninstall the newer build, and install the older APK below.
+    </p>
+    <button class="btn-outline" onclick="loadGithubReleases(true)">Check GitHub Releases</button>
+  </div>
+  <div id="releases-list"></div>
+</div>
+
+<div class="bottom-nav">
+  <button id="nav-editor" class="active" onclick="openTab('editor')"><span>Editor</span><span class="dot"></span></button>
+  <button id="nav-preview" onclick="openTab('preview')"><span>PDF Preview</span><span class="dot"></span></button>
+  <button id="nav-updates" onclick="openTab('updates')"><span>Updates</span><span class="dot"></span></button>
+</div>
+
+<script>
+// === CONFIG: SET YOUR GITHUB USERNAME & REPO ===
+const GITHUB_OWNER = 'YOUR_GITHUB_USERNAME';
+const GITHUB_REPO  = 'richman-accounts';
+
+const INSTALLED_VERSION = (window.RichmanNative && window.RichmanNative.getAppVersion)
+  ? window.RichmanNative.getAppVersion()
+  : '1.0.0';
+
+// === EN / ES / DUAL DICTIONARY ===
+const DICT = {
+  invoice:      { en: 'Invoice', es: 'Factura' },
+  proforma:     { en: 'Proforma Invoice', es: 'Cotización / Proforma' },
+  receipt:      { en: 'Payment Receipt', es: 'Recibo de Pago' },
+  voucherNo:    { en: 'Invoice No.', es: 'Factura N.°' },
+  issueDate:    { en: 'Issue Date', es: 'Fecha de Emisión' },
+  dueDate:      { en: 'Due Date', es: 'Fecha de Vencimiento' },
+  billTo:       { en: 'Bill To', es: 'Facturar a' },
+  exportTitle:  { en: 'Export Compliance', es: 'Declaración de Exportación' },
+  exportLine:   { en: 'Export of Services — Zero-Rated Supply', es: 'Exportación de Servicios — Tasa Cero' },
+  desc:         { en: 'Description', es: 'Descripción' },
+  qty:          { en: 'Qty', es: 'Cant.' },
+  rate:         { en: 'Rate', es: 'Tarifa' },
+  amount:       { en: 'Amount', es: 'Importe' },
+  subtotal:     { en: 'Subtotal', es: 'Subtotal' },
+  discount:     { en: 'Discount', es: 'Descuento' },
+  tax:          { en: 'Tax', es: 'Impuesto' },
+  total:        { en: 'Total Project Value', es: 'Valor Total del Proyecto' },
+  paidSoFar:    { en: 'Paid to Date', es: 'Pagado a la Fecha' },
+  advDue:       { en: 'Advance Due Now', es: 'Anticipo Requerido' },
+  balDue:       { en: 'Balance Due', es: 'Saldo Pendiente' },
+  balDelivery:  { en: 'Remaining on Delivery', es: 'Saldo contra Entrega' },
+  payDetails:   { en: 'Payment Instructions (US ACH)', es: 'Datos de Pago (ACH EE. UU.)' },
+  holder:       { en: 'Account Holder', es: 'Titular' },
+  bank:         { en: 'Bank', es: 'Banco' },
+  routing:      { en: 'ACH Routing No.', es: 'Ruta ACH' },
+  account:      { en: 'Account No.', es: 'N.° de Cuenta' },
+  acctType:     { en: 'Account Type', es: 'Tipo de Cuenta' },
+  noFedwire:    { en: 'US DOMESTIC ACH ONLY — DO NOT SEND FEDWIRE', es: 'SOLO ACH DOMÉSTICO EE. UU. — NO ENVIAR FEDWIRE' },
+  terms:        { en: 'Notes & Terms', es: 'Notas y Términos' },
+  authSig:      { en: 'Authorized Signatory', es: 'Firma Autorizada' },
+  statusPaid:   { en: 'Paid in Full', es: 'Pagado' },
+  statusPart:   { en: 'Advance Received', es: 'Anticipo Recibido' },
+  statusUnpaid: { en: 'Awaiting Advance', es: 'Pendiente de Anticipo' }
+};
+
+function t(key) {
+  const row = DICT[key] || { en: key, es: key };
+  if (state.lang === 'es') return row.es;
+  if (state.lang === 'dual') return row.en === row.es ? row.en : `${row.en} / ${row.es}`;
+  return row.en;
+}
+
+const CURRENCY_SYM = { USD: '$', INR: '₹', EUR: '€', MXN: 'MX$', DOP: 'RD$' };
+
+function todayStr(offsetDays = 0) {
+  const d = new Date(Date.now() + offsetDays * 86400000);
+  return d.toISOString().slice(0, 10);
+}
+
+const DEFAULT_STATE = {
+  lang: 'dual',
+  brand: 'STUDIO MOGLI',
+  legal: 'Balram — Sole Proprietor',
+  email: 'hello@studiomogli.com',
+  phone: '+91 98XXX XXXXX',
+  web: 'studiomogli.com',
+  address: 'India · International Digital Studio',
+  accent: '#111111',
+  doctype: 'invoice',
+  voucher: 'SM/26-27/001',
+  voucherSeq: 1,
+  date: todayStr(0),
+  due: todayStr(7),
+  currency: 'USD',
+  sac: '998314',
+  taxid: '',
+  cname: 'Osiris De León',
+  ccompany: 'Taxi Transfer Las Terrenas',
+  cphone: '+18090000000',
+  cemail: 'client@example.com',
+  caddr: 'Las Terrenas, Dominican Republic',
+  ctax: '',
+  items: [
+    { title: 'Bilingual Custom Website Design & Deployment', desc: 'Responsive EN/ES architecture, WhatsApp booking flow, SEO setup & live launch.', qty: 1, rate: 500 }
+  ],
+  discount: 0,
+  tax: 0,
+  advpct: 50,
+  paid: 0,
+  ach_holder: 'Balram',
+  ach_bank: 'Infinity Partner Bank (US)',
+  ach_routing: '000000000',
+  ach_acct: '000000000000',
+  ach_type: 'Checking',
+  wise: 'Paying from outside the US? Use Wise to transfer directly to the US ACH details above for the lowest fee.',
+  notes: 'Work begins upon receipt of the 50% advance payment. Remaining 50% balance is payable upon final approval prior to domain handover.',
+  signame: 'Balram',
+  stampcity: 'INDIA',
+  stampshape: 'circle',
+  stampcolor: '#1B365D',
+  sigfont: "'Great Vibes', cursive",
+  t_legal: true,
+  t_export: true,
+  t_taxid: false,
+  t_qty: false,
+  t_advance: true,
+  t_nofedwire: true,
+  t_wise: true,
+  t_stamp: true,
+  t_footer: true
+};
+
+let state = loadState();
+
+function loadState() {
+  try {
+    const saved = localStorage.getItem('ra_state_v1');
+    return saved ? { ...DEFAULT_STATE, ...JSON.parse(saved) } : { ...DEFAULT_STATE };
+  } catch { return { ...DEFAULT_STATE }; }
+}
+
+function persistState() {
+  try { localStorage.setItem('ra_state_v1', JSON.stringify(state)); } catch {}
+}
+
+function esc(str) {
+  return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function fmtMoney(n) {
+  const sym = CURRENCY_SYM[state.currency] || '$';
+  const num = Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return `${sym}${num}`;
+}
+
+function calcTotals() {
+  const subtotal = state.items.reduce((s, it) => s + (Number(it.qty || 0) * Number(it.rate || 0)), 0);
+  const discAmt = subtotal * (Number(state.discount || 0) / 100);
+  const afterDisc = subtotal - discAmt;
+  const taxAmt = afterDisc * (Number(state.tax || 0) / 100);
+  const total = afterDisc + taxAmt;
+  const paid = Math.min(total, Math.max(0, Number(state.paid || 0)));
+  const remaining = Math.max(0, total - paid);
+  const advPct = Math.min(100, Math.max(0, Number(state.advpct || 0)));
+  const advTarget = total * (advPct / 100);
+  const dueNow = paid > 0 ? remaining : advTarget;
+  const afterThis = Math.max(0, remaining - (paid > 0 ? 0 : advTarget));
+  return { subtotal, discAmt, taxAmt, total, paid, remaining, advPct, advTarget, dueNow, afterThis };
+}
+
+// === VECTOR SVG RUBBER STAMP GENERATOR ===
+function buildVectorStamp() {
+  const brand = (state.brand || 'STUDIO MOGLI').toUpperCase().slice(0, 26);
+  const sub = (state.stampcity || 'AUTHORIZED').toUpperCase().slice(0, 20);
+  const col = state.stampcolor || '#1B365D';
+
+  if (state.stampshape === 'box') {
+    return `
+      <svg width="142" height="68" viewBox="0 0 142 68" xmlns="http://www.w3.org/2000/svg" style="opacity:0.86;transform:rotate(-2deg);">
+        <rect x="2" y="2" width="138" height="64" rx="4" fill="none" stroke="${col}" stroke-width="2"/>
+        <rect x="6" y="6" width="130" height="56" rx="2" fill="none" stroke="${col}" stroke-width="0.8"/>
+        <text x="71" y="24" text-anchor="middle" fill="${col}" font-family="Inter, sans-serif" font-size="9.5" font-weight="700" letter-spacing="1.2">${esc(brand)}</text>
+        <line x1="16" y1="31" x2="126" y2="31" stroke="${col}" stroke-width="0.6"/>
+        <text x="71" y="45" text-anchor="middle" fill="${col}" font-family="Inter, sans-serif" font-size="7" font-weight="600" letter-spacing="1.4">AUTHORIZED SIGNATORY</text>
+        <text x="71" y="56" text-anchor="middle" fill="${col}" font-family="Inter, sans-serif" font-size="6.5" letter-spacing="1.2">${esc(sub)}</text>
+      </svg>`;
+  }
+
+  return `
+    <svg width="96" height="96" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg" style="opacity:0.84;">
+      <defs>
+        <path id="raTopArc" d="M 18,60 A 42,42 0 1,1 102,60" />
+        <path id="raBotArc" d="M 102,60 A 42,42 0 1,1 18,60" />
+      </defs>
+      <circle cx="60" cy="60" r="56" fill="none" stroke="${col}" stroke-width="2.2"/>
+      <circle cx="60" cy="60" r="51" fill="none" stroke="${col}" stroke-width="0.8"/>
+      <circle cx="60" cy="60" r="33" fill="none" stroke="${col}" stroke-width="0.8"/>
+      <text fill="${col}" font-family="Inter, sans-serif" font-size="8.2" font-weight="700" letter-spacing="1.4">
+        <textPath href="#raTopArc" startOffset="50%" text-anchor="middle">${esc(brand)}</textPath>
+      </text>
+      <text fill="${col}" font-family="Inter, sans-serif" font-size="6.8" font-weight="600" letter-spacing="1.2">
+        <textPath href="#raBotArc" startOffset="50%" text-anchor="middle">★ ${esc(sub)} ★</textPath>
+      </text>
+      <text x="60" y="58" text-anchor="middle" fill="${col}" font-family="Inter, sans-serif" font-size="6.2" font-weight="700" letter-spacing="0.9">AUTHORIZED</text>
+      <text x="60" y="67" text-anchor="middle" fill="${col}" font-family="Inter, sans-serif" font-size="6.2" font-weight="700" letter-spacing="0.9">SIGNATORY</text>
+    </svg>`;
+}
+
+// === RENDER LUXURY A4 INVOICE ===
+function renderInvoice() {
+  document.documentElement.style.setProperty('--accent', state.accent || '#111111');
+  const c = calcTotals();
+  let statusText = t('statusUnpaid'), statusCls = '';
+  if (c.total > 0 && c.remaining <= 0.01) { statusText = t('statusPaid'); statusCls = 'paid'; }
+  else if (c.paid > 0) { statusText = t('statusPart'); statusCls = 'partial'; }
+
+  const rowsHtml = state.items.map(it => {
+    const lineTotal = Number(it.qty || 0) * Number(it.rate || 0);
+    return `
+      <tr>
+        <td>
+          <div class="inv-item-title">${esc(it.title)}</div>
+          ${it.desc ? `<div class="inv-item-desc">${esc(it.desc)}</div>` : ''}
+        </td>
+        ${state.t_qty ? `<td class="num">${esc(it.qty)}</td><td class="num">${fmtMoney(it.rate)}</td>` : ''}
+        <td class="num" style="font-weight:600;">${fmtMoney(lineTotal)}</td>
+      </tr>`;
+  }).join('');
+
+  const sheet = document.getElementById('invoice-sheet');
+  sheet.innerHTML = `
+    <div>
+      <div class="inv-top-bar"></div>
+      <div class="inv-header">
+        <div>
+          <div class="inv-brand-name">${esc(state.brand)}</div>
+          ${state.t_legal && state.legal ? `<div class="inv-brand-legal">${esc(state.legal)}</div>` : ''}
+          <div class="inv-brand-meta">
+            ${state.address ? `${esc(state.address)}<br/>` : ''}
+            ${[state.email, state.phone, state.web].filter(Boolean).map(esc).join(' · ')}
+            ${state.t_taxid && state.taxid ? `<br/>ID: ${esc(state.taxid)}` : ''}
+          </div>
+        </div>
+        <div class="inv-doc-block">
+          <div class="inv-doc-type">${esc(t(state.doctype))}</div>
+          <div class="inv-meta-grid">
+            <span class="inv-meta-k">${esc(t('voucherNo'))}</span><span class="inv-meta-v">${esc(state.voucher)}</span>
+            <span class="inv-meta-k">${esc(t('issueDate'))}</span><span class="inv-meta-v">${esc(state.date)}</span>
+            <span class="inv-meta-k">${esc(t('dueDate'))}</span><span class="inv-meta-v">${esc(state.due)}</span>
+          </div>
+          <div><span class="inv-status-pill ${statusCls}">${esc(statusText)}</span></div>
+        </div>
+      </div>
+
+      <div class="inv-parties">
+        <div>
+          <div class="inv-sec-label">${esc(t('billTo'))}</div>
+          <div class="inv-client-name">${esc(state.ccompany || state.cname)}</div>
+          <div class="inv-client-meta">
+            ${state.ccompany && state.cname ? `Attn: ${esc(state.cname)}<br/>` : ''}
+            ${state.caddr ? `${esc(state.caddr)}<br/>` : ''}
+            ${[state.cemail, state.cphone].filter(Boolean).map(esc).join(' · ')}
+            ${state.ctax ? `<br/>Tax ID: ${esc(state.ctax)}` : ''}
+          </div>
+        </div>
+        ${state.t_export ? `
+          <div class="inv-export-box">
+            <div class="inv-sec-label" style="margin-bottom:3px;">${esc(t('exportTitle'))}</div>
+            <strong>${esc(t('exportLine'))}</strong><br/>
+            ${state.sac ? `SAC Code: <strong>${esc(state.sac)}</strong> · ` : ''}Currency: <strong>${esc(state.currency)}</strong>
+          </div>` : '<div></div>'}
+      </div>
+
+      <table class="inv-table">
+        <thead>
+          <tr>
+            <th>${esc(t('desc'))}</th>
+            ${state.t_qty ? `<th class="num">${esc(t('qty'))}</th><th class="num">${esc(t('rate'))}</th>` : ''}
+            <th class="num">${esc(t('amount'))}</th>
+          </tr>
+        </thead>
+        <tbody>${rowsHtml}</tbody>
+      </table>
+
+      <div class="inv-summary-grid">
+        <div class="inv-pay-box">
+          <div class="inv-sec-label">${esc(t('payDetails'))}</div>
+          <div class="inv-pay-line"><span class="inv-pay-k">${esc(t('holder'))}</span><span class="inv-pay-v">${esc(state.ach_holder)}</span></div>
+          <div class="inv-pay-line"><span class="inv-pay-k">${esc(t('bank'))}</span><span class="inv-pay-v">${esc(state.ach_bank)}</span></div>
+          <div class="inv-pay-line"><span class="inv-pay-k">${esc(t('routing'))}</span><span class="inv-pay-v">${esc(state.ach_routing)}</span></div>
+          <div class="inv-pay-line"><span class="inv-pay-k">${esc(t('account'))}</span><span class="inv-pay-v">${esc(state.ach_acct)}</span></div>
+          <div class="inv-pay-line"><span class="inv-pay-k">${esc(t('acctType'))}</span><span class="inv-pay-v">${esc(state.ach_type)}</span></div>
+          ${state.t_nofedwire ? `<div class="inv-ach-warn">${esc(t('noFedwire'))}</div>` : ''}
+          ${state.t_wise && state.wise ? `<div class="inv-wise-note">${esc(state.wise)}</div>` : ''}
+        </div>
+
+        <div>
+          <div class="inv-totals-row"><span>${esc(t('subtotal'))}</span><span>${fmtMoney(c.subtotal)}</span></div>
+          ${c.discAmt > 0 ? `<div class="inv-totals-row"><span>${esc(t('discount'))} (${state.discount}%)</span><span>-${fmtMoney(c.discAmt)}</span></div>` : ''}
+          ${c.taxAmt > 0 ? `<div class="inv-totals-row"><span>${esc(t('tax'))} (${state.tax}%)</span><span>${fmtMoney(c.taxAmt)}</span></div>` : ''}
+          <div class="inv-totals-row grand"><span>${esc(t('total'))}</span><span>${fmtMoney(c.total)}</span></div>
+          ${c.paid > 0 ? `<div class="inv-totals-row" style="color:#15803d;font-weight:600;"><span>${esc(t('paidSoFar'))}</span><span>-${fmtMoney(c.paid)}</span></div>` : ''}
+
+          ${state.t_advance ? `
+            <div class="inv-advance-hero">
+              <div class="inv-adv-row">
+                <span class="inv-adv-label">${c.paid > 0 ? esc(t('balDue')) : `${esc(t('advDue'))} (${c.advPct}%)`}</span>
+                <span class="inv-adv-amt">${fmtMoney(c.dueNow)}</span>
+              </div>
+              ${c.paid === 0 && c.afterThis > 0 ? `
+                <div class="inv-adv-bal">
+                  <span>${esc(t('balDelivery'))} (${100 - c.advPct}%)</span>
+                  <strong>${fmtMoney(c.afterThis)}</strong>
+                </div>` : ''}
+            </div>` : ''}
+        </div>
+      </div>
+    </div>
+
+    <div class="inv-bottom">
+      <div class="inv-sign-row">
+        <div class="inv-notes">
+          ${state.notes ? `<div class="inv-sec-label">${esc(t('terms'))}</div>${esc(state.notes)}` : ''}
+        </div>
+        ${state.t_stamp ? `
+          <div class="inv-sig-block">
+            <div class="inv-stamp-layer">
+              ${buildVectorStamp()}
+              <div class="inv-sig-text" style="font-family:${state.sigfont};">${esc(state.signame)}</div>
+            </div>
+            <div class="inv-sig-caption">${esc(state.signame)} · ${esc(t('authSig'))}</div>
+          </div>` : ''}
+      </div>
+      ${state.t_footer ? `<div class="inv-brand-footer">Issued via Richman Accounts · <a href="https://studiomogli.com">studiomogli.com</a></div>` : ''}
+    </div>
+  `;
+}
+
+// === FORM BINDING ===
+const FIELD_IDS = ['brand','legal','email','phone','web','address','accent','doctype','voucher','date','due','currency','sac','taxid','cname','ccompany','cphone','cemail','caddr','ctax','discount','tax','advpct','paid','ach_holder','ach_bank','ach_routing','ach_acct','ach_type','wise','notes','signame','stampcity','stampshape','stampcolor','sigfont'];
+const TOGGLE_IDS = ['t_legal','t_export','t_taxid','t_qty','t_advance','t_nofedwire','t_wise','t_stamp','t_footer'];
+
+function hydrateForm() {
+  FIELD_IDS.forEach(k => { const el = document.getElementById('f_' + k); if (el) el.value = state[k] ?? ''; });
+  TOGGLE_IDS.forEach(k => { const el = document.getElementById(k); if (el) el.checked = Boolean(state[k]); });
+  ['en','es','dual'].forEach(l => document.getElementById('lang-' + l).classList.toggle('active', state.lang === l));
+  renderItemsEditor();
+  renderInvoice();
+}
+
+function renderItemsEditor() {
+  const box = document.getElementById('items-editor');
+  box.innerHTML = state.items.map((it, idx) => `
+    <div class="item-row">
+      <div class="item-head">
+        <span>Item #${idx + 1}</span>
+        ${state.items.length > 1 ? `<button class="btn-del" onclick="removeItem(${idx})">Remove</button>` : ''}
+      </div>
+      <div class="field"><input placeholder="Service title" value="${esc(it.title)}" oninput="updateItem(${idx},'title',this.value)" /></div>
+      <div class="field"><textarea placeholder="Deliverables / details" oninput="updateItem(${idx},'desc',this.value)">${esc(it.desc)}</textarea></div>
+      <div class="grid-2">
+        <div class="field"><label>Qty</label><input type="number" min="1" value="${it.qty}" oninput="updateItem(${idx},'qty',this.value)" /></div>
+        <div class="field"><label>Rate (${state.currency})</label><input type="number" min="0" step="0.01" value="${it.rate}" oninput="updateItem(${idx},'rate',this.value)" /></div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function updateItem(idx, key, val) {
+  state.items[idx][key] = (key === 'qty' || key === 'rate') ? Number(val || 0) : val;
+  persistState();
+  renderInvoice();
+}
+function addItem() { state.items.push({ title: '', desc: '', qty: 1, rate: 0 }); persistState(); renderItemsEditor(); renderInvoice(); }
+function removeItem(idx) { state.items.splice(idx, 1); persistState(); renderItemsEditor(); renderInvoice(); }
+
+function syncState() {
+  FIELD_IDS.forEach(k => { const el = document.getElementById('f_' + k); if (el) state[k] = el.value; });
+  TOGGLE_IDS.forEach(k => { const el = document.getElementById(k); if (el) state[k] = el.checked; });
+  persistState();
+  renderInvoice();
+}
+
+function setLang(l) { state.lang = l; persistState(); hydrateForm(); }
+
+function bumpVoucher() {
+  state.voucherSeq = (Number(state.voucherSeq) || 1) + 1;
+  const padded = String(state.voucherSeq).padStart(3, '0');
+  state.voucher = state.voucher.replace(/\d+$/, padded);
+  hydrateForm();
+  persistState();
+  notify('Voucher updated to ' + state.voucher);
+}
+
+function saveDefaults() {
+  persistState();
+  notify('Brand header & payment defaults saved');
+}
+
+function notify(msg) {
+  if (window.RichmanNative && window.RichmanNative.showToast) window.RichmanNative.showToast(msg);
+  else alert(msg);
+}
+
+// === NATIVE PDF & WHATSAPP SHARE ===
+function exportVectorPdf() {
+  renderInvoice();
+  const safeName = `${state.brand}_${state.voucher}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+  if (window.RichmanNative && window.RichmanNative.exportPdf) {
+    window.RichmanNative.exportPdf(safeName);
+  } else {
+    window.print();
+  }
+}
+
+function shareWhatsApp() {
+  const c = calcTotals();
+  const phone = (state.cphone || '').replace(/[^0-9]/g, '');
+  const msgEs = `Hola ${state.cname || ''}, te comparto la factura ${state.voucher} de ${state.brand} por ${fmtMoney(c.total)} ${state.currency}. Anticipo requerido (${c.advPct}%): ${fmtMoney(c.dueNow)} ${state.currency} vía US ACH (no Fedwire). ¡Quedo atento para iniciar!`;
+  const msgEn = `Hi ${state.cname || ''}, sharing invoice ${state.voucher} from ${state.brand} for ${fmtMoney(c.total)} ${state.currency}. Amount due now: ${fmtMoney(c.dueNow)} ${state.currency} via US ACH (no Fedwire). Let me know once sent so we can kick off!`;
+  const text = state.lang === 'es' ? msgEs : state.lang === 'dual' ? `${msgEs}\n\n---\n\n${msgEn}` : msgEn;
+  const url = phone ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
+  if (window.RichmanNative && window.RichmanNative.openExternalUrl) window.RichmanNative.openExternalUrl(url);
+  else window.open(url, '_blank');
+}
+
+// === NAVIGATION ===
+let currentTab = 'editor';
+function openTab(tab) {
+  currentTab = tab;
+  ['editor','preview','updates'].forEach(t => {
+    document.getElementById('screen-' + t).classList.toggle('active', t === tab);
+    document.getElementById('nav-' + t).classList.toggle('active', t === tab);
+  });
+  if (tab === 'preview') renderInvoice();
+  if (tab === 'updates') loadGithubReleases(false);
+  window.scrollTo(0, 0);
+}
+
+window.handleAndroidBack = function() {
+  if (currentTab !== 'editor') { openTab('editor'); return true; }
+  return false;
+};
+
+// === GITHUB RELEASES AUTO-UPDATER & ROLLBACK ===
+let latestFoundVer = null;
+
+function cmpVer(a, b) {
+  const pa = a.replace(/^v/, '').split('.').map(Number);
+  const pb = b.replace(/^v/, '').split('.').map(Number);
+  for (let i = 0; i < 3; i++) {
+    if ((pa[i] || 0) > (pb[i] || 0)) return 1;
+    if ((pa[i] || 0) < (pb[i] || 0)) return -1;
+  }
+  return 0;
+}
+
+async function loadGithubReleases(manual) {
+  const listEl = document.getElementById('releases-list');
+  if (GITHUB_OWNER === 'YOUR_GITHUB_USERNAME') {
+    if (listEl) listEl.innerHTML = `<div class="card" style="font-size:12px;color:#52525b;">Set <strong>GITHUB_OWNER</strong> and <strong>GITHUB_REPO</strong> inside <code>index.html</code> to activate live GitHub release checks.</div>`;
+    return;
+  }
+  try {
+    const res = await fetch(`https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/releases?per_page=15`, {
+      headers: { Accept: 'application/vnd.github+json' }
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    const releases = data.filter(r => !r.draft && !r.prerelease).map(r => {
+      const apk = (r.assets || []).find(a => a.name.endsWith('.apk'));
+      return {
+        version: r.tag_name.replace(/^v/, ''),
+        tag: r.tag_name,
+        notes: r.body || 'Release update.',
+        date: new Date(r.published_at).toLocaleDateString(),
+        url: apk ? apk.browser_download_url : r.html_url
+      };
+    });
+
+    if (releases.length) {
+      const top = releases[0];
+      const skipped = localStorage.getItem('ra_skip_ver');
+      if (cmpVer(top.version, INSTALLED_VERSION) > 0 && skipped !== top.version) {
+        latestFoundVer = top.version;
+        document.getElementById('update-banner-text').textContent = `Richman Accounts v${top.version} is available`;
+        document.getElementById('update-banner').classList.add('show');
+      } else if (manual) {
+        notify('You are on the latest version (v' + INSTALLED_VERSION + ')');
+      }
+    }
+
+    if (listEl) {
+      listEl.innerHTML = releases.length ? releases.map(rel => {
+        const cmp = cmpVer(rel.version, INSTALLED_VERSION);
+        const badge = cmp === 0 ? '<span class="badge badge-cur">Installed</span>'
+          : cmp > 0 ? '<span class="badge badge-new">New Update</span>'
+          : '<span class="badge badge-old">Older Version</span>';
+        const btn = cmp === 0
+          ? `<button class="btn-outline" disabled style="opacity:0.5;">Active Version</button>`
+          : cmp > 0
+            ? `<button class="btn-primary" onclick="downloadRelease('${rel.url}', false, '${rel.version}')">Download Update v${rel.version}</button>`
+            : `<button class="btn-outline" onclick="downloadRelease('${rel.url}', true, '${rel.version}')">Rollback to v${rel.version}</button>`;
+        return `
+          <div class="release-card">
+            <div class="release-head"><strong>v${esc(rel.version)}</strong> ${badge}</div>
+            <div style="font-size:11px;color:#71717a;">Released ${esc(rel.date)}</div>
+            <div class="release-notes">${esc(rel.notes.slice(0, 220))}</div>
+            ${btn}
+          </div>`;
+      }).join('') : `<div class="card" style="font-size:12px;color:#52525b;">No published GitHub Releases yet.</div>`;
+    }
+  } catch (e) {
+    if (manual) notify('Could not check GitHub Releases (offline or private repo)');
+  }
+}
+
+function skipLatestUpdate() {
+  if (latestFoundVer) localStorage.setItem('ra_skip_ver', latestFoundVer);
+  document.getElementById('update-banner').classList.remove('show');
+}
+
+function downloadRelease(url, isRollback, ver) {
+  if (isRollback) {
+    const ok = confirm(`Rollback to v${ver}:\n\nAndroid blocks installing an older APK over a newer one.\n1. Download this v${ver} APK.\n2. Uninstall your current Richman Accounts app.\n3. Tap the downloaded APK to install v${ver}.\n\nContinue?`);
+    if (!ok) return;
+  }
+  if (window.RichmanNative && window.RichmanNative.openExternalUrl) window.RichmanNative.openExternalUrl(url);
+  else window.open(url, '_blank');
+}
+
+// === BOOT ===
+document.getElementById('ver-pill').textContent = 'v' + INSTALLED_VERSION;
+document.getElementById('installed-ver').textContent = 'v' + INSTALLED_VERSION;
+hydrateForm();
+loadGithubReleases(false);
+</script>
+<script src="js/phase2-loader.js"></script>
+<script src="js/phase3-loader.js"></script>
+</body>
+</html>
