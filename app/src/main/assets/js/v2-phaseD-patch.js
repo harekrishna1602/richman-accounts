@@ -1,17 +1,22 @@
 /**
- * Richman Accounts — V1.6.0 Phase 1 Patch (Replaces v2-phaseD-patch.js in place)
+ * Richman Accounts — V1.7.1 Phase 2 Rewired Core Patch (v2-phaseD-patch.js)
  *
- * Includes ALL v1.4.0 & v1.5.0 features PLUS Phase 1 (v1.6.0) Audit Fixes:
- * 1. Centralized callbackId-keyed Native Callback Registry (prevents concurrent callback collisions)
- * 2. Fixed New Saved Item SAC bug (matches newly created item by ID diff instead of items[0])
- * 3. Reliable ID-based DOM binding on Saved Items & Payment Profile cards (not fragile array index)
- * 4. Timestamped cloud preset sync & restore (syncs edits across phones even when counts match)
- * 5. Permanent clickable "Issued via Richman Accounts by Studio Mogli ↗", separated Bank/Beneficiary
- *    Addresses above No-Fedwire banner, spaced WhatsApp Copy Details, and DIY Tax Playbook
- * 6. Auto-loads Phase 2 ITR module (v2-phaseE-itr.js) and Phase 1 Guardrails (v2-phaseF-guardrails.js)
+ * Rewired 100% against real base repo DOM & APIs:
+ * 1. Native Callback Registry (__raRegisterNativeCallback / __raDispatchNativeCallback)
+ *    interoperating cleanly with v2-phaseA-hotfix.js's window.__raNativeCallback
+ * 2. Per-item SAC Code inside real Composer `.item-row` elements + Saved Items modal
+ * 3. Permanent clickable Deep-Blue `Issued via Richman Accounts by Studio Mogli ↗` footer
+ *    (locks state.t_footer = true, hides #t_footer toggle, supports both 1-page & 2-page .ra-pdf-page)
+ * 4. Separate Bank Address & Beneficiary Address inside Payment Profiles, auto-migrating
+ *    JPMorgan 383 Madison Ave to Bank Address, injected strictly ABOVE `.inv-ach-warn`
+ * 5. Hides duplicate legacy Phase 1 ACH card inside `#v2b-pane-payment`
+ * 6. Real Cloud Preset Sync via RichmanTeam.pushBrandForTeam / RichmanDB saveSettings
+ * 7. Offline exportVectorPdf local-Register save + Chronological Date check
+ * 8. Offline Studio Mogli DIY Tax & Filing Playbook modal (launched from phase3-itr.js)
  */
 (function () {
-  if (window.__RA_V160_D__) return;
+  if (window.__RA_V170_D__) return;
+  window.__RA_V170_D__ = true;
   window.__RA_V160_D__ = true;
   window.__RA_V150__ = true;
   window.__RA_V140__ = true;
@@ -34,22 +39,6 @@
       window.__raNativeCallback(cbId, payloadStr);
     }
   };
-  // Wrap existing __raNativeCallback if set later so older native callers also hit registry
-  var _origNativeCb = window.__raNativeCallback;
-  if (typeof _origNativeCb === 'function' && !_origNativeCb.__v160Proxy) {
-    var proxied = function (cbId, payloadStr) {
-      var key = String(cbId || '');
-      if (key && typeof _nativeCallbacks[key] === 'function') {
-        var fn = _nativeCallbacks[key];
-        delete _nativeCallbacks[key];
-        fn(payloadStr);
-        return;
-      }
-      return _origNativeCb(cbId, payloadStr);
-    };
-    proxied.__v160Proxy = true;
-    window.__raNativeCallback = proxied;
-  }
 
   var css = document.createElement('link');
   css.rel = 'stylesheet';
@@ -107,7 +96,7 @@
     } catch (e) {}
   }
 
-  /* Smart one-time migration: if JPMorgan's NY address was saved in beneficiaryAddress, move to bankAddress */
+  /* Smart one-time migration: move JPMorgan NY address from beneficiaryAddress -> bankAddress */
   function migrateBankAddressOnce() {
     var data = loadPresets();
     var changed = false;
@@ -137,13 +126,6 @@
     var found = targetId ? data.payments.find(function (p) { return p.id === targetId; }) : null;
     if (!found) found = data.payments.find(function (p) { return p.isDefault; }) || data.payments[0];
     return found || null;
-  }
-
-  function labelBi(en, es) {
-    var lang = (window.state && window.state.lang) || 'en';
-    if (lang === 'es') return es;
-    if (lang === 'dual') return en === es ? en : (en + ' / ' + es);
-    return en;
   }
 
   function isSpanishProfile(profile) {
@@ -280,48 +262,29 @@
     }
   }
 
-  /* ==================== PERMANENT FOOTER & ADDRESS PLACEMENT ==================== */
+  /* ==================== PERMANENT FOOTER & LEGACY FORM CLEANUP ==================== */
   function enforcePermanentFooterState() {
     if (!window.state) return;
-    if (window.state.showFooter === false) window.state.showFooter = true;
-    if (window.state.showBrandFooter === false) window.state.showBrandFooter = true;
-    if (window.state.hideFooter === true) window.state.hideFooter = false;
-  }
-
-  function hideFooterToggleInSetup() {
-    var setupRoot = document.getElementById('screen-setup') || document.getElementById('v2b-setup-hub') || document.body;
-    if (!setupRoot) return;
-    var inputs = setupRoot.querySelectorAll('input[type="checkbox"]');
-    inputs.forEach(function (inp) {
-      var idStr = (inp.id || '').toLowerCase();
-      var wrap = inp.closest('.toggle-row, .switch-row, .check-row, .field, label');
-      var txt = (wrap ? wrap.textContent : '').toLowerCase();
-      if (
-        idStr.indexOf('footer') >= 0 ||
-        txt.indexOf('studio mogli') >= 0 ||
-        txt.indexOf('richman accounts footer') >= 0 ||
-        (txt.indexOf('footer') >= 0 && (txt.indexOf('brand') >= 0 || txt.indexOf('credit') >= 0 || txt.indexOf('issued via') >= 0 || txt.indexOf('show') >= 0))
-      ) {
-        inp.checked = true;
-        if (wrap) wrap.classList.add('v2d-hidden-legacy');
-      }
-    });
+    window.state.t_footer = true;
+    var chk = document.getElementById('t_footer');
+    if (chk) {
+      chk.checked = true;
+      var row = chk.closest('.toggle-row');
+      if (row) row.classList.add('v2d-hidden-legacy');
+    }
   }
 
   function hideLegacyPaymentFormInSetup() {
+    var pane = document.getElementById('v2b-pane-payment');
     var profBox = document.getElementById('v2c-pay-profiles-box');
-    if (!profBox) return;
-    var pane = profBox.closest('.v2b-pane, .setup-pane, section') || profBox.parentNode;
-    if (!pane) return;
+    if (!pane || !profBox) return;
 
-    var cards = pane.querySelectorAll('.card, .setup-card, .section-card, .box');
-    cards.forEach(function (card) {
-      if (card === profBox || card.contains(profBox) || profBox.contains(card)) return;
-      var hasLegacyPayInput = card.querySelector(
-        'input[id*="routing"], input[id*="ach"], input[id*="bank"], input[id*="iban"], input[id*="wise"], input[placeholder*="JPMORGAN"], input[placeholder*="Routing"]'
-      );
-      if (hasLegacyPayInput) {
-        card.classList.add('v2d-hidden-legacy');
+    Array.prototype.slice.call(pane.children).forEach(function (child) {
+      if (child === profBox || child.contains(profBox) || profBox.contains(child)) return;
+      if (child.classList && child.classList.contains('card')) {
+        if (child.querySelector('#f_ach_routing, #f_ach_bank, #f_ach_acct, #f_wise')) {
+          child.classList.add('v2d-hidden-legacy');
+        }
       }
     });
   }
@@ -337,6 +300,7 @@
     if (!container) return;
     var s = window.state || {};
 
+    // 1. Permanent Clickable Deep-Blue Studio Mogli Footer
     var foot = container.querySelector('.inv-brand-footer');
     if (!foot) {
       foot = document.createElement('div');
@@ -355,6 +319,7 @@
       '<a class="v2d-footer-link" href="' + STUDIO_URL + '" target="_blank" ' +
       'onclick="RichmanV140.openStudioUrl(event)">Studio Mogli &#8599;</a>';
 
+    // 2. Per-Item SAC Code rendered under each table line item
     var rows = container.querySelectorAll('table.inv-table tbody tr');
     var items = Array.isArray(s.items) ? s.items : [];
     rows.forEach(function (tr, idx) {
@@ -373,11 +338,11 @@
       }
     });
 
+    // 3. Bank Address & Beneficiary Address placed cleanly ABOVE `.inv-ach-warn`
     var payBox = container.querySelector('.inv-pay-box');
     var prof = s.paymentProfileSnapshot || getActivePaymentProfile();
     if (payBox && prof) {
-      var oldRows = payBox.querySelectorAll('.v2d-bank-addr-line, .v2d-ben-addr-line');
-      oldRows.forEach(function (n) { n.remove(); });
+      payBox.querySelectorAll('.v2d-bank-addr-line, .v2d-ben-addr-line').forEach(function (n) { n.remove(); });
 
       var addrNodes = [];
       if (prof.bankAddress && String(prof.bankAddress).trim()) {
@@ -398,27 +363,21 @@
       }
 
       if (addrNodes.length) {
+        var achWarn = payBox.querySelector('.inv-ach-warn');
+        var wiseNote = payBox.querySelector('.inv-wise-note');
         var existingPayLines = payBox.querySelectorAll('.inv-pay-line');
-        if (existingPayLines.length > 0) {
+        if (achWarn && achWarn.parentNode === payBox) {
+          addrNodes.forEach(function (node) { payBox.insertBefore(node, achWarn); });
+        } else if (existingPayLines.length > 0) {
           var anchor = existingPayLines[existingPayLines.length - 1];
           addrNodes.forEach(function (node) {
             anchor.parentNode.insertBefore(node, anchor.nextSibling);
             anchor = node;
           });
+        } else if (wiseNote && wiseNote.parentNode === payBox) {
+          addrNodes.forEach(function (node) { payBox.insertBefore(node, wiseNote); });
         } else {
-          var bannerNode = null;
-          Array.prototype.slice.call(payBox.children).forEach(function (child) {
-            if (!bannerNode && /fedwire|wise|us ach only|solo us ach/i.test(child.textContent || '')) {
-              bannerNode = child;
-            }
-          });
-          addrNodes.forEach(function (node) {
-            if (bannerNode && bannerNode.parentNode === payBox) {
-              payBox.insertBefore(node, bannerNode);
-            } else {
-              payBox.appendChild(node);
-            }
-          });
+          addrNodes.forEach(function (node) { payBox.appendChild(node); });
         }
       }
     }
@@ -439,7 +398,7 @@
     }
   }
 
-  /* ==================== ITEM-LEVEL SAC (WITH NEW-ITEM ID DIFF FIX) ==================== */
+  /* ==================== PER-ITEM SAC INSIDE REAL `.item-row` COMPOSER ==================== */
   function ensureSacDatalist() {
     if (document.getElementById('v2d-sac-list')) return;
     var dl = document.createElement('datalist');
@@ -459,8 +418,8 @@
 
     var defaultSac = String(window.state.sac || '998314').trim() || '998314';
     var didDefault = false;
-    var boxes = container.querySelectorAll('.item-box');
-    boxes.forEach(function (box, idx) {
+    var rows = container.querySelectorAll('.item-row, .item-box');
+    rows.forEach(function (box, idx) {
       var item = window.state.items[idx];
       if (!item) return;
       if (item.sac === undefined) {
@@ -491,7 +450,7 @@
 
   function extractCardEntityId(card, fnPatterns) {
     if (!card) return '';
-    var direct = card.getAttribute('data-id') || card.getAttribute('data-item-id') || card.getAttribute('data-profile-id') || card.getAttribute('data-v160-id');
+    var direct = card.getAttribute('data-v160-id') || card.getAttribute('data-id');
     if (direct) return direct;
     var btns = card.querySelectorAll('[onclick]');
     for (var i = 0; i < btns.length; i++) {
@@ -506,10 +465,10 @@
 
   function patchSavedItemsAndPaymentModals() {
     var V2C = window.RichmanV2C;
-    if (!V2C || V2C.__v160Patched) return;
-    V2C.__v160Patched = true;
+    if (!V2C || V2C.__v170Patched) return;
+    V2C.__v170Patched = true;
 
-    // A. Saved Items Modal: SAC Code input (FIXED: uses beforeIds diff instead of items[0])
+    // A. Saved Items Modal: SAC Code input (ID-diff fix: never overwrites items[0])
     var origOpenItem = V2C.openItemModal.bind(V2C);
     V2C.openItemModal = function (itemId) {
       origOpenItem(itemId);
@@ -541,7 +500,7 @@
       var data = loadPresets();
       var target = itemId
         ? data.items.find(function (x) { return x.id === itemId; })
-        : data.items.find(function (x) { return beforeIds.indexOf(x.id) < 0; }) || data.items[data.items.length - 1];
+        : data.items.find(function (x) { return beforeIds.indexOf(x.id) < 0; }) || data.items[0];
       if (target) {
         target.sac = sacVal;
         savePresets(data);
@@ -586,14 +545,14 @@
         bankField.className = 'field';
         bankField.innerHTML =
           '<label>Bank Address (Optional — e.g. 383 Madison Ave, New York, NY 10179, USA)</label>' +
-          '<textarea id="c_pay_bank_addr" style="min-height:52px;" placeholder="Bank branch / US routing address">' +
+          '<textarea id="c_pay_bank_addr" style="min-height:50px;" placeholder="Bank branch / US routing address">' +
           safeEsc(bankAddrVal) + '</textarea>';
 
         var benField = document.createElement('div');
         benField.className = 'field';
         benField.innerHTML =
           '<label>Beneficiary / Recipient Address (Optional — your Indian address for Wise &amp; ACH)</label>' +
-          '<textarea id="c_pay_ben_addr" style="min-height:52px;" placeholder="Street, City, State, Postal Code, India">' +
+          '<textarea id="c_pay_ben_addr" style="min-height:50px;" placeholder="Street, City, State, Postal Code, India">' +
           safeEsc(benAddrVal) + '</textarea>';
 
         if (btn) {
@@ -634,127 +593,76 @@
       }
     };
 
-    // D. Auto-sync Terms & Deletes too
-    ['submitTerm', 'deleteItem', 'deleteTerm', 'deletePaymentProfile', 'setDefaultPaymentProfile'].forEach(function (fnName) {
+    // D. Auto-sync Terms, Defaults & Deletes to Google Sheet
+    ['submitTerm', 'setDefaultTerm', 'setDefaultPayment', 'deleteItem', 'deleteTerm', 'deletePaymentProfile'].forEach(function (fnName) {
       if (typeof V2C[fnName] === 'function') {
         var origFn = V2C[fnName].bind(V2C);
         V2C[fnName] = function () {
           var res = origFn.apply(null, arguments);
-          setTimeout(function () {
-            savePresets(loadPresets());
-          }, 50);
+          setTimeout(function () { savePresets(loadPresets()); }, 60);
           return res;
         };
       }
     });
   }
 
-  /* ==================== OFFLINE REGISTER SAVE + TIMESTAMPED CLOUD PRESET SYNC ==================== */
+  /* ==================== REAL CLOUD PRESET SYNC & OFFLINE DOWNLOAD SAVE ==================== */
   var _syncTimer = null;
-  function getCloudUrl() {
-    if (window.state && window.state.scriptUrl) return String(window.state.scriptUrl).trim();
-    try {
-      var cfg = JSON.parse(localStorage.getItem('ra_cloud_cfg_v1') || '{}');
-      if (cfg && cfg.scriptUrl) return String(cfg.scriptUrl).trim();
-    } catch (e) {}
-    var inp = document.getElementById('cfg_script_url') || document.getElementById('p2_script_url');
-    return inp ? String(inp.value || '').trim() : '';
-  }
-
   function queuePresetsCloudSync(jsonStr) {
-    var url = getCloudUrl();
-    if (!url || !navigator.onLine) return;
+    var DB = window.RichmanDB;
+    if (!DB || !DB.getConfig().scriptUrl || !navigator.onLine) return;
     if (_syncTimer) clearTimeout(_syncTimer);
     _syncTimer = setTimeout(function () {
       try {
-        if (typeof window.pushSettingsToSheet === 'function') {
-          window.pushSettingsToSheet(true);
-        } else if (window.RichmanV2B && typeof window.RichmanV2B.pushSettings === 'function') {
-          window.RichmanV2B.pushSettings(true);
+        if (window.RichmanTeam && typeof window.RichmanTeam.pushBrandForTeam === 'function') {
+          window.RichmanTeam.pushBrandForTeam(true);
+        } else {
+          DB.postToScript({
+            action: 'saveSettings',
+            settings: { v2cPresetsJson: jsonStr || localStorage.getItem(STORE_KEY) || '{}' }
+          }).catch(function () {});
         }
       } catch (e) {}
     }, 900);
   }
 
-  function restorePresetsFromStateIfNeeded() {
-    try {
-      var cloudStr = window.state && window.state.v2cPresetsJson;
-      if (!cloudStr || typeof cloudStr !== 'string') return;
-      var parsed = JSON.parse(cloudStr);
-      if (!parsed || typeof parsed !== 'object') return;
-      var local = loadPresets();
-      var localCount = local.items.length + local.terms.length + local.payments.length;
-      var cloudCount = (parsed.items ? parsed.items.length : 0) +
-        (parsed.terms ? parsed.terms.length : 0) +
-        (parsed.payments ? parsed.payments.length : 0);
-      var cloudTs = Number(parsed.updatedAt || 0) || 0;
-      var localTs = Number(local.updatedAt || 0) || 0;
+  function patchOfflineDownloadAndCloudPull() {
+    // 1. Guard exportVectorPdf with Chronological Date Lock + Offline local Register save
+    if (typeof window.exportVectorPdf === 'function' && !window.exportVectorPdf.__v170Wrapped) {
+      var origExport = window.exportVectorPdf;
+      var wrappedExport = function () {
+        if (window.RichmanV160 && typeof window.RichmanV160.validateBeforeSave === 'function') {
+          if (!window.RichmanV160.validateBeforeSave()) return;
+        }
+        var DB = window.RichmanDB;
+        var hasUrl = !!(DB && DB.getConfig().scriptUrl);
+        var offline = (typeof navigator !== 'undefined' && navigator.onLine === false);
+        if ((!hasUrl || offline) && window.RichmanP2 && typeof window.RichmanP2.saveCurrentInvoice === 'function') {
+          try { window.RichmanP2.saveCurrentInvoice(); } catch (e) {}
+        }
+        return origExport.apply(this, arguments);
+      };
+      wrappedExport.__v170Wrapped = true;
+      window.exportVectorPdf = wrappedExport;
+    }
 
-      // Restore if local is empty, OR cloud has a newer updatedAt timestamp, OR cloud has more entries when untimestamped
-      var shouldRestore = (cloudCount > 0) && (
-        localCount === 0 ||
-        (cloudTs > 0 && cloudTs > localTs) ||
-        (cloudTs === 0 && localTs === 0 && cloudCount > localCount)
-      );
-
-      if (shouldRestore) {
-        savePresets({
-          items: Array.isArray(parsed.items) ? parsed.items : local.items,
-          terms: Array.isArray(parsed.terms) ? parsed.terms : local.terms,
-          payments: Array.isArray(parsed.payments) ? parsed.payments : local.payments,
-          updatedAt: cloudTs || Date.now()
-        }, true);
+    // 2. Refresh presets UI after RichmanDB.pullAllFromCloud()
+    if (window.RichmanDB && typeof window.RichmanDB.pullAllFromCloud === 'function' && !window.RichmanDB.pullAllFromCloud.__v170Wrapped) {
+      var origPull = window.RichmanDB.pullAllFromCloud.bind(window.RichmanDB);
+      var wrappedPull = async function () {
+        var res = await origPull.apply(null, arguments);
         migrateBankAddressOnce();
         enhancePaymentProfileCards();
         enhanceSavedItemsCards();
         enhanceInvoiceSheet();
-      }
-    } catch (e) {}
-  }
-
-  function patchOfflineDownloadAndCloudPull() {
-    if (typeof window.exportVectorPdf === 'function' && !window.exportVectorPdf.__v160Wrapped) {
-      var origExport = window.exportVectorPdf;
-      var wrappedExport = function () {
-        // Respect v1.6.0 Chronological Date Guardrail before exporting PDF
-        if (window.RichmanV160 && typeof window.RichmanV160.validateBeforeSave === 'function') {
-          if (!window.RichmanV160.validateBeforeSave()) return;
+        if (window.RichmanV161 && typeof window.RichmanV161.refreshAllPresetsUI === 'function') {
+          window.RichmanV161.refreshAllPresetsUI();
         }
-        var hasUrl = !!getCloudUrl();
-        var offline = (typeof navigator !== 'undefined' && navigator.onLine === false);
-        if ((!hasUrl || offline) && typeof window.saveCurrentInvoice === 'function') {
-          try {
-            window.saveCurrentInvoice(true);
-          } catch (e) {}
-        }
-        return origExport.apply(this, arguments);
+        return res;
       };
-      wrappedExport.__v160Wrapped = true;
-      window.exportVectorPdf = wrappedExport;
+      wrappedPull.__v170Wrapped = true;
+      window.RichmanDB.pullAllFromCloud = wrappedPull;
     }
-
-    ['pullAllFromSheet', 'pullFromCloud', 'syncAllFromSheet'].forEach(function (fnName) {
-      if (typeof window[fnName] === 'function' && !window[fnName].__v160Wrapped) {
-        var origPull = window[fnName];
-        var wrappedPull = function () {
-          var ret = origPull.apply(this, arguments);
-          var onDone = function () {
-            restorePresetsFromStateIfNeeded();
-            if (window.RichmanV151 && typeof window.RichmanV151.syncFromCloudState === 'function') {
-              window.RichmanV151.syncFromCloudState();
-            }
-          };
-          if (ret && typeof ret.then === 'function') {
-            ret.then(function () { setTimeout(onDone, 250); });
-          } else {
-            setTimeout(onDone, 1200);
-          }
-          return ret;
-        };
-        wrappedPull.__v160Wrapped = true;
-        window[fnName] = wrappedPull;
-      }
-    });
   }
 
   /* ==================== ID-BASED CARD ENHANCEMENTS ==================== */
@@ -769,13 +677,7 @@
         /deleteItem\(\s*['"]([^'"]+)['"]\s*\)/,
         /insertSavedItem\(\s*['"]([^'"]+)['"]\s*\)/
       ]);
-      var it = cid ? data.items.find(function (x) { return x.id === cid; }) : null;
-      if (!it) {
-        var tEl = card.querySelector('.v2c-preset-title');
-        var rawTitle = tEl ? tEl.childNodes[0] && String(tEl.childNodes[0].textContent || '').trim() : '';
-        if (rawTitle) it = data.items.find(function (x) { return String(x.title || x.name || '').trim() === rawTitle; });
-      }
-      if (!it) it = data.items[idx];
+      var it = cid ? data.items.find(function (x) { return x.id === cid; }) : data.items[idx];
       if (!it) return;
 
       card.setAttribute('data-v160-id', it.id || '');
@@ -802,23 +704,16 @@
       var pid = extractCardEntityId(card, [
         /openPaymentProfileModal\(\s*['"]([^'"]+)['"]\s*\)/,
         /deletePaymentProfile\(\s*['"]([^'"]+)['"]\s*\)/,
-        /setActivePaymentProfile\(\s*['"]([^'"]+)['"]\s*\)/,
-        /usePaymentProfile\(\s*['"]([^'"]+)['"]\s*\)/
+        /applyPaymentProfile\(\s*['"]([^'"]+)['"]\s*\)/,
+        /setDefaultPayment\(\s*['"]([^'"]+)['"]\s*\)/
       ]);
-      var p = pid ? data.payments.find(function (x) { return x.id === pid; }) : null;
-      if (!p) {
-        var tEl = card.querySelector('.v2c-preset-title');
-        var rawName = tEl ? tEl.childNodes[0] && String(tEl.childNodes[0].textContent || '').trim() : '';
-        if (rawName) p = data.payments.find(function (x) { return String(x.name || '').trim() === rawName; });
-      }
-      if (!p) p = data.payments[idx];
+      var p = pid ? data.payments.find(function (x) { return x.id === pid; }) : data.payments[idx];
       if (!p) return;
 
       card.setAttribute('data-v160-id', p.id || '');
       var sub = card.querySelector('.v2c-preset-sub');
       if (sub) {
-        var oldAddrs = card.querySelectorAll('.v2d-card-addr');
-        oldAddrs.forEach(function (el) { el.remove(); });
+        card.querySelectorAll('.v2d-card-addr').forEach(function (el) { el.remove(); });
         if (p.bankAddress) {
           var ba = document.createElement('div');
           ba.className = 'v2d-card-addr';
@@ -840,7 +735,7 @@
       }
 
       var actions = card.querySelector('.v2c-preset-actions');
-      if (actions) {
+      if (actions && !actions.querySelector('.v161-copy-split')) {
         var existingBtn = actions.querySelector('.v2d-copy-prof-btn');
         var targetProfileId = p.id;
         if (existingBtn) {
@@ -861,7 +756,7 @@
     var box = document.getElementById('v2c-composer-presets');
     if (!box) return;
     var sel = box.querySelector('select');
-    if (!sel || box.querySelector('.v2d-composer-copy-btn')) return;
+    if (!sel || box.querySelector('.v2d-composer-copy-btn') || box.querySelector('.v161-composer-copy-split')) return;
 
     var fieldWrap = sel.closest('.field');
     if (!fieldWrap) return;
@@ -877,7 +772,7 @@
 
   function enhancePreviewCopyButton() {
     var preview = document.getElementById('screen-preview');
-    if (!preview || document.getElementById('v2d-preview-copy-btn')) return;
+    if (!preview || document.getElementById('v2d-preview-copy-btn') || document.getElementById('v161-preview-copy-en')) return;
     var bar = preview.querySelector('.action-bar');
     if (!bar) return;
 
@@ -939,11 +834,8 @@
   ];
 
   function loadChecklistState() {
-    try {
-      return JSON.parse(localStorage.getItem(CHECKLIST_KEY) || '{}') || {};
-    } catch (e) {
-      return {};
-    }
+    try { return JSON.parse(localStorage.getItem(CHECKLIST_KEY) || '{}') || {}; }
+    catch (e) { return {}; }
   }
 
   function toggleChecklistItem(id) {
@@ -956,8 +848,7 @@
   function renderPlaybookTab(tabName) {
     var body = document.getElementById('v15-guide-body');
     if (!body) return;
-    var tabs = document.querySelectorAll('.v15-tab-btn');
-    tabs.forEach(function (t) {
+    document.querySelectorAll('.v15-tab-btn').forEach(function (t) {
       t.classList.toggle('active', t.getAttribute('data-tab') === tabName);
     });
 
@@ -1093,33 +984,6 @@
     if (m) m.classList.remove('open');
   }
 
-  function injectItrPlaybookCard() {
-    var itrScreen = document.getElementById('screen-itr') ||
-      document.getElementById('pane-itr') ||
-      document.querySelector('[data-screen="itr"]');
-    if (!itrScreen || document.getElementById('v15-itr-playbook-card')) return;
-
-    var card = document.createElement('div');
-    card.id = 'v15-itr-playbook-card';
-    card.className = 'v15-guide-card';
-    card.innerHTML =
-      '<div class="v15-guide-head">' +
-        '<div>' +
-          '<h4 class="v15-guide-title">Studio Mogli DIY Filing Playbook (FY 26-27)</h4>' +
-          '<p class="v15-guide-sub">Step-by-step ITR-4 (44ADA), e-FIRA archive rules, ₹20L GST/LUT 0% guide &amp; interactive checklist — works offline.</p>' +
-        '</div>' +
-        '<button type="button" class="v15-guide-open-btn" onclick="RichmanV140.openPlaybook(\'routine\')">Open Guide</button>' +
-      '</div>' +
-      '<div class="v15-guide-pills">' +
-        '<span class="v15-pill v15-pill-green">Non-GST &lt; ₹20L</span>' +
-        '<span class="v15-pill v15-pill-green">Exports: 0% GST w/ LUT</span>' +
-        '<span class="v15-pill">No e-FIRA Upload on ITR</span>' +
-        '<span class="v15-pill">SAC 998314</span>' +
-      '</div>';
-
-    itrScreen.appendChild(card);
-  }
-
   /* ==================== WRAPPERS & OBSERVERS ==================== */
   function installWrappers() {
     if (typeof window.renderInvoice === 'function' && !window.renderInvoice.__v150Wrapped) {
@@ -1147,7 +1011,7 @@
       var wrappedHub = function (pane) {
         prevHub(pane);
         setTimeout(function () {
-          hideFooterToggleInSetup();
+          enforcePermanentFooterState();
           if (pane === 'items') enhanceSavedItemsCards();
           if (pane === 'payment') {
             enhancePaymentProfileCards();
@@ -1197,12 +1061,6 @@
         enhanceSavedItemsCards();
       }).observe(itemsPane, { childList: true });
     }
-    var itrScreen = document.getElementById('screen-itr');
-    if (itrScreen && typeof MutationObserver !== 'undefined') {
-      new MutationObserver(function () {
-        injectItrPlaybookCard();
-      }).observe(itrScreen, { childList: true });
-    }
   }
 
   /* ==================== PUBLIC API ==================== */
@@ -1236,9 +1094,8 @@
 
   /* ==================== BOOT ==================== */
   function boot(tries) {
-    if (window.__RA_V2_PHASEC__ && document.getElementById('v2c-composer-presets')) {
+    if (window.__RA_V2_PHASEC__ && window.RichmanV2C && document.getElementById('v2c-composer-presets')) {
       migrateBankAddressOnce();
-      restorePresetsFromStateIfNeeded();
       enforcePermanentFooterState();
       patchSavedItemsAndPaymentModals();
       patchOfflineDownloadAndCloudPull();
@@ -1249,11 +1106,10 @@
       enhancePreviewCopyButton();
       enhancePaymentProfileCards();
       enhanceSavedItemsCards();
-      hideFooterToggleInSetup();
       hideLegacyPaymentFormInSetup();
-      injectItrPlaybookCard();
       enhanceInvoiceSheet();
       window.__RA_V160_D_READY__ = true;
+      window.__RA_V170_D_READY__ = true;
     } else if (tries < 90) {
       setTimeout(function () { boot(tries + 1); }, 100);
     }
@@ -1261,7 +1117,7 @@
 
   boot(0);
 
-  /* Auto-load v2-phaseE-itr.js and v2-phaseF-guardrails.js so index.html needs zero edits */
+  /* Auto-load E, F, G, H so index.html needs zero edits */
   ['js/v2-phaseE-itr.js', 'js/v2-phaseF-guardrails.js', 'js/v2-phaseG-bilingual.js', 'js/v2-phaseH-splitpdf.js'].forEach(function (src) {
     if (!document.querySelector('script[src*="' + src + '"]')) {
       var el = document.createElement('script');

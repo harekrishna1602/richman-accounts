@@ -1,5 +1,11 @@
 /**
- * Richman Accounts by Studio Mogli — Universal Google Sheet & Drive Sync Bridge (v2.1.0)
+ * Richman Accounts by Studio Mogli — Universal Google Sheet & Drive Sync Bridge (v2.2.0)
+ *
+ * UPGRADE NOTES (v2.2.0 / Phase 1):
+ * - Forces Asia/Kolkata (IST) timezone on all date reads and FY calculations.
+ * - Auto-marks domestic INR payments as efiraStatus = 'N/A (Domestic)' and purposeCode = 'N/A'.
+ * - Non-destructively appends bankUtr & purposeCode columns to Payments_Received on existing sheets.
+ * - Batched in-place saveSettings (single write, zero clearContents risk).
  *
  * UPGRADE NOTES (v2.1.0):
  * - ScriptLock + ScriptProperties prevents duplicate "Richman Accounts" Drive folders.
@@ -7,6 +13,8 @@
  *   so shared teammates cannot accidentally break headers or edit rows manually.
  * - Supports automatic Invoice PDF saving & replacement inside FY XX-XX / Invoices.
  */
+
+var IST_TZ = 'Asia/Kolkata';
 
 var SHEET_SCHEMAS = {
   Invoices: [
@@ -18,7 +26,8 @@ var SHEET_SCHEMAS = {
   Payments_Received: [
     'paymentId', 'fy', 'paymentDate', 'invoiceId', 'voucherNo', 'clientName',
     'country', 'currency', 'amountForeign', 'gatewayFeeForeign', 'inrCredited',
-    'gateway', 'efiraNo', 'efiraLink', 'efiraStatus', 'notes', 'createdAt'
+    'gateway', 'efiraNo', 'efiraLink', 'efiraStatus', 'notes', 'createdAt',
+    'bankUtr', 'purposeCode'
   ],
   Clients: [
     'clientId', 'name', 'company', 'phone', 'email', 'address', 'country',
@@ -44,7 +53,8 @@ function doGet(e) {
     return jsonOut_({
       ok: true,
       app: 'Richman Accounts Sync Bridge',
-      version: '2.1.0',
+      version: '2.2.0',
+      timezone: IST_TZ,
       spreadsheetName: info.name,
       spreadsheetUrl: info.url
     });
@@ -81,7 +91,8 @@ function doPost(e) {
         var lockInfo = protectAllSheets_(Boolean(req.warningOnly));
         return jsonOut_({
           ok: true,
-          version: '2.1.0',
+          version: '2.2.0',
+      timezone: IST_TZ,
           spreadsheetName: SpreadsheetApp.getActiveSpreadsheet().getName(),
           driveFolderId: rootFolder.getId(),
           driveFolderUrl: rootFolder.getUrl(),
@@ -174,7 +185,12 @@ function doPost(e) {
           pay.efiraLink = saveOrReplaceBase64File_(firaFolder, fName, req.efiraFile.mimeType || 'application/pdf', req.efiraFile.base64);
         }
 
-        pay.efiraStatus = (pay.efiraLink || pay.efiraNo) ? 'Attached' : 'Pending';
+        if (isDomesticInr_(pay)) {
+          pay.efiraStatus = (pay.efiraLink || pay.efiraNo) ? 'Attached' : 'N/A (Domestic)';
+          if (!pay.purposeCode) pay.purposeCode = 'N/A';
+        } else {
+          pay.efiraStatus = (pay.efiraLink || pay.efiraNo) ? 'Attached' : 'Pending';
+        }
         upsertRow_('Payments_Received', 'paymentId', pay);
 
         var updatedInv = null;
@@ -195,7 +211,7 @@ function doPost(e) {
           var fname = req.efiraFile.name || ('eFIRA_' + pObj.paymentId + '.pdf');
           pObj.efiraLink = saveOrReplaceBase64File_(fFolder, fname, req.efiraFile.mimeType || 'application/pdf', req.efiraFile.base64);
         }
-        pObj.efiraStatus = (pObj.efiraLink || pObj.efiraNo) ? 'Attached' : 'Pending';
+        pObj.efiraStatus = (pObj.efiraLink || pObj.efiraNo) ? 'Attached' : (isDomesticInr_(pObj) ? 'N/A (Domestic)' : 'Pending');
         upsertRow_('Payments_Received', 'paymentId', pObj);
         return jsonOut_({ ok: true, payment: pObj });
       }
@@ -244,10 +260,8 @@ function doPost(e) {
 
       case 'saveSettings': {
         var map = req.settings || {};
-        Object.keys(map).forEach(function(k) {
-          setSetting_(k, typeof map[k] === 'string' ? map[k] : JSON.stringify(map[k]));
-        });
-        return jsonOut_({ ok: true });
+        var savedCount = saveSettingsBatch_(map);
+        return jsonOut_({ ok: true, count: savedCount, mode: 'batch-in-place' });
       }
 
       default:
@@ -318,6 +332,19 @@ function ensureAllSheets_() {
         .setFontColor('#ffffff')
         .setFontWeight('bold');
       sheet.setFrozenRows(1);
+    } else {
+      var curLastCol = Math.max(1, sheet.getLastColumn());
+      if (curLastCol < headers.length) {
+        var curHdr = sheet.getRange(1, 1, 1, curLastCol).getValues()[0].map(function(h) { return String(h || '').trim(); });
+        for (var ci = curLastCol; ci < headers.length; ci++) {
+          if (curHdr.indexOf(headers[ci]) < 0) {
+            sheet.getRange(1, ci + 1).setValue(headers[ci])
+              .setBackground('#111111')
+              .setFontColor('#ffffff')
+              .setFontWeight('bold');
+          }
+        }
+      }
     }
   });
   return { name: ss.getName(), url: ss.getUrl() };
@@ -347,17 +374,26 @@ function readTabAsObjects_(tabName) {
   var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(tabName);
   if (!sheet || sheet.getLastRow() < 2) return [];
   var headers = SHEET_SCHEMAS[tabName];
-  var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, headers.length).getValues();
+  var readCols = Math.min(headers.length, Math.max(1, sheet.getLastColumn()));
+  var values = sheet.getRange(2, 1, sheet.getLastRow() - 1, readCols).getValues();
   return values.map(function(row) {
     var obj = {};
     headers.forEach(function(h, idx) {
-      var v = row[idx];
+      var v = idx < row.length ? row[idx] : '';
       if (v instanceof Date) {
-        obj[h] = Utilities.formatDate(v, Session.getScriptTimeZone(), 'yyyy-MM-dd');
+        obj[h] = (h === 'createdAt' || h === 'updatedAt')
+          ? Utilities.formatDate(v, IST_TZ, "yyyy-MM-dd'T'HH:mm:ss'+05:30'")
+          : Utilities.formatDate(v, IST_TZ, 'yyyy-MM-dd');
       } else {
-        obj[h] = v;
+        obj[h] = v !== undefined && v !== null ? v : '';
       }
     });
+    if (tabName === 'Payments_Received' && isDomesticInr_(obj)) {
+      if (!obj.efiraLink && !obj.efiraNo && obj.efiraStatus !== 'Attached') {
+        obj.efiraStatus = 'N/A (Domestic)';
+      }
+      if (!obj.purposeCode) obj.purposeCode = 'N/A';
+    }
     return obj;
   });
 }
@@ -467,8 +503,58 @@ function setSetting_(key, value) {
   upsertRow_('Settings', 'key', {
     key: key,
     value: value,
-    updatedAt: new Date().toISOString()
+    updatedAt: Utilities.formatDate(new Date(), IST_TZ, "yyyy-MM-dd'T'HH:mm:ss'+05:30'")
   });
+}
+
+function saveSettingsBatch_(map) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Settings');
+  if (!sheet) {
+    ensureAllSheets_();
+    sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Settings');
+  }
+  var lastRow = sheet.getLastRow();
+  var rows = [];
+  var keyToIdx = {};
+
+  if (lastRow >= 2) {
+    var existing = sheet.getRange(2, 1, lastRow - 1, 3).getValues();
+    for (var i = 0; i < existing.length; i++) {
+      var k = String(existing[i][0] || '').trim();
+      var v = existing[i][1];
+      var ts = existing[i][2];
+      if (ts instanceof Date) ts = Utilities.formatDate(ts, IST_TZ, "yyyy-MM-dd'T'HH:mm:ss'+05:30'");
+      rows.push([k, v, ts]);
+      if (k && keyToIdx[k] === undefined) keyToIdx[k] = rows.length - 1;
+    }
+  }
+
+  var nowIso = Utilities.formatDate(new Date(), IST_TZ, "yyyy-MM-dd'T'HH:mm:ss'+05:30'");
+  var count = 0;
+  Object.keys(map || {}).forEach(function(k) {
+    if (!k) return;
+    var strVal = typeof map[k] === 'string' ? map[k] : JSON.stringify(map[k]);
+    if (keyToIdx[k] !== undefined) {
+      rows[keyToIdx[k]] = [k, strVal, nowIso];
+    } else {
+      keyToIdx[k] = rows.length;
+      rows.push([k, strVal, nowIso]);
+    }
+    count++;
+  });
+
+  if (rows.length > 0) {
+    sheet.getRange(2, 1, rows.length, 3).setValues(rows);
+  }
+  return count;
+}
+
+function isDomesticInr_(p) {
+  if (!p) return false;
+  var cur = String(p.currency || '').trim().toUpperCase();
+  if (cur === 'INR' || cur === '₹') return true;
+  var gw = String(p.gateway || '').toLowerCase();
+  return !cur && /(upi|indian bank|bank transfer \(inr\)|neft|imps|rtgs)/i.test(gw);
 }
 
 function getCachedRootFolderId_() {
@@ -484,10 +570,18 @@ function saveRootFolderId_(folderId) {
 }
 
 function computeFY_(dateStr) {
-  var d = dateStr ? new Date(dateStr) : new Date();
-  if (isNaN(d.getTime())) d = new Date();
-  var y = d.getFullYear();
-  var m = d.getMonth() + 1;
+  var y, m;
+  var iso = String(dateStr || '').trim().match(/^(\d{4})-(\d{2})/);
+  if (iso) {
+    y = parseInt(iso[1], 10);
+    m = parseInt(iso[2], 10);
+  } else {
+    var d = dateStr ? new Date(dateStr) : new Date();
+    if (isNaN(d.getTime())) d = new Date();
+    var parts = Utilities.formatDate(d, IST_TZ, 'yyyy-MM').split('-');
+    y = parseInt(parts[0], 10);
+    m = parseInt(parts[1], 10);
+  }
   var startYear = m >= 4 ? y : y - 1;
   var endShort = String(startYear + 1).slice(-2);
   return 'FY ' + startYear + '-' + endShort;

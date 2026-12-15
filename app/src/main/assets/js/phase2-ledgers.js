@@ -236,7 +236,7 @@
     var payments = DB.getPayments();
     var pendingFiraByInv = {};
     payments.forEach(function (p) {
-      if (p.efiraStatus !== 'Attached' && p.invoiceId) {
+      if ((DB.isEfiraPending ? DB.isEfiraPending(p) : p.efiraStatus !== 'Attached') && p.invoiceId) {
         pendingFiraByInv[p.invoiceId] = (pendingFiraByInv[p.invoiceId] || 0) + 1;
       }
     });
@@ -353,11 +353,11 @@
 
     if (uiState.moneyTab === 'payments') {
       var pays = DB.getPayments();
-      var pendingCount = pays.filter(function (p) { return p.efiraStatus !== 'Attached'; }).length;
+      var pendingCount = pays.filter(function (p) { return DB.isEfiraPending ? DB.isEfiraPending(p) : (p.efiraStatus !== 'Attached'); }).length;
       var totalInr = pays.reduce(function (s, p) { return s + Number(p.inrCredited || 0); }, 0);
 
       var list = uiState.payFilter === 'PENDING_FIRA'
-        ? pays.filter(function (p) { return p.efiraStatus !== 'Attached'; })
+        ? pays.filter(function (p) { return DB.isEfiraPending ? DB.isEfiraPending(p) : (p.efiraStatus !== 'Attached'); })
         : pays;
 
       var html =
@@ -380,18 +380,25 @@
         html += '<div class="p2-empty">No payment records matching this filter.</div>';
       } else {
         html += list.map(function (p) {
+          var isDom = DB.isDomesticInr ? DB.isDomesticInr(p) : (String(p.currency || '').toUpperCase() === 'INR');
           var firaAttached = p.efiraStatus === 'Attached';
+          var statusBadge = firaAttached
+            ? '<span class="p2-tag p2-tag-fira-ok">e-FIRA Attached' + (p.efiraNo ? ' · ' + safeEsc(p.efiraNo) : '') + '</span>'
+            : (isDom
+                ? '<span class="p2-tag" style="background:#f4f4f5;color:#3f3f46;border:1px solid #d4d4d8;">N/A (Domestic)</span>'
+                : '<span class="p2-tag p2-tag-fira-pending">e-FIRA Pending</span>');
+          var metaChips = '';
+          if (p.bankUtr) metaChips += ' <span class="p2-tag" style="background:#fafafa;color:#27272a;border:1px solid #e4e4e7;">UTR: ' + safeEsc(p.bankUtr) + '</span>';
+          if (p.purposeCode && p.purposeCode !== 'N/A') metaChips += ' <span class="p2-tag" style="background:#ecfdf5;color:#065f46;border:1px solid #a7f3d0;">RBI: ' + safeEsc(p.purposeCode) + '</span>';
+          var firaBtnLabel = firaAttached ? 'Update e-FIRA' : (isDom ? 'Attach Proof' : 'Upload e-FIRA');
+          var firaBtnCls = (firaAttached || isDom) ? 'p2-btn-light' : 'p2-btn-warn';
           return (
-            '<div class="p2-list-card">' +
+            '<div class="p2-list-card" data-pay-id="' + safeEsc(p.paymentId) + '">' +
             '  <div class="p2-row-top">' +
             '    <div>' +
             '      <div class="p2-voucher">' + safeEsc(p.voucherNo || 'Direct Payment') + ' · ' + safeEsc(p.fy) + '</div>' +
             '      <div class="p2-sub">' + safeEsc(p.clientName || '') + ' · ' + safeEsc(p.paymentDate) + ' · ' + safeEsc(p.gateway || 'Infinity ACH') + '</div>' +
-            '      <div style="margin-top:6px;">' +
-            (firaAttached
-              ? '<span class="p2-tag p2-tag-fira-ok">e-FIRA Attached' + (p.efiraNo ? ' · ' + safeEsc(p.efiraNo) : '') + '</span>'
-              : '<span class="p2-tag p2-tag-fira-pending">e-FIRA Pending</span>') +
-            '      </div>' +
+            '      <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:4px;">' + statusBadge + metaChips + '</div>' +
             '    </div>' +
             '    <div class="p2-amt">' +
             '      <div>' + fmtInr(p.inrCredited) + '</div>' +
@@ -399,7 +406,7 @@
             '    </div>' +
             '  </div>' +
             '  <div class="p2-actions">' +
-            '    <button class="p2-btn-sm ' + (firaAttached ? 'p2-btn-light' : 'p2-btn-warn') + '" onclick="RichmanP2.openEfiraModal(\'' + p.paymentId + '\')">' + (firaAttached ? 'Update e-FIRA' : 'Upload e-FIRA') + '</button>' +
+            '    <button class="p2-btn-sm ' + firaBtnCls + '" onclick="RichmanP2.openEfiraModal(\'' + p.paymentId + '\')">' + firaBtnLabel + '</button>' +
             (p.efiraLink ? '<button class="p2-btn-sm p2-btn-light" onclick="RichmanP2.openLink(\'' + safeEsc(p.efiraLink) + '\')">View PDF</button>' : '') +
             '    <button class="p2-btn-sm p2-btn-danger" onclick="RichmanP2.deletePaymentConfirm(\'' + p.paymentId + '\')">Delete</button>' +
             '  </div>' +
@@ -515,6 +522,7 @@
       window.state.date = todayIso();
       if (typeof window.bumpVoucher === 'function') window.bumpVoucher();
       window.hydrateForm();
+      try { window.dispatchEvent(new CustomEvent('ra:invoice-loaded', { detail: { isNew: true, voucher: window.state.voucher } })); } catch (e) {}
       toast('Started new invoice ' + window.state.voucher);
     },
 
@@ -579,6 +587,7 @@
       window.persistState();
       window.hydrateForm();
       refreshClientDropdown();
+      try { window.dispatchEvent(new CustomEvent('ra:invoice-loaded', { detail: { isNew: false, invoiceId: inv.invoiceId, voucher: inv.voucherNo } })); } catch (e) {}
       window.openTab(goPreview ? 'preview' : 'editor');
     },
 
@@ -692,10 +701,10 @@
         '<div class="field"><label>Linked Invoice</label><select id="m_pinv" onchange="RichmanP2.prefillPaymentInv(this.value)">' + invOptions + '</select></div>',
         '<div class="grid-2">',
         '  <div class="field"><label>Payment Date</label><input id="m_pdate" type="date" value="' + todayIso() + '" /></div>',
-        '  <div class="field"><label>Gateway</label><select id="m_pgate"><option>Infinity ACH</option><option>Wise</option><option>Bank Transfer (INR)</option><option>PayPal</option><option>Other</option></select></div>',
+        '  <div class="field"><label>Gateway</label><select id="m_pgate" onchange="RichmanP2.syncPaymentPurpose()"><option>Infinity ACH</option><option>Wise</option><option>Bank Transfer (INR)</option><option>PayPal</option><option>Other</option></select></div>',
         '</div>',
         '<div class="grid-3">',
-        '  <div class="field"><label>Currency</label><select id="m_pcur">' +
+        '  <div class="field"><label>Currency</label><select id="m_pcur" onchange="RichmanP2.syncPaymentPurpose()">' +
           ['USD', 'INR', 'EUR', 'MXN', 'DOP'].map(function (x) { return '<option value="' + x + '"' + ((inv ? inv.currency : 'USD') === x ? ' selected' : '') + '>' + x + '</option>'; }).join('') +
         '  </select></div>',
         '  <div class="field"><label>Amount Received</label><input id="m_pamt" type="number" step="0.01" value="' + defaultAmt + '" /></div>',
@@ -706,6 +715,17 @@
         '  <div class="field"><label>e-FIRA / FIRC Number (Optional)</label><input id="m_pfirano" placeholder="FIRA-XXXX" /></div>',
         '  <div class="field"><label>Attach e-FIRA PDF/Image</label><input id="m_pfirafile" type="file" accept="application/pdf,image/*" /></div>',
         '</div>',
+        '<div class="grid-2">',
+        '  <div class="field"><label>Bank UTR / Settlement Ref (Optional)</label><input id="m_putr" placeholder="e.g. HDFCN52026..." /></div>',
+        '  <div class="field"><label>RBI Purpose Code</label><input id="m_ppurpose" list="p2-purpose-list" value="' + ((inv && String(inv.currency || '').toUpperCase() === 'INR') ? 'N/A' : 'P0802') + '" placeholder="P0802 / P0807 / N/A" /></div>',
+        '</div>',
+        '<datalist id="p2-purpose-list">',
+        '  <option value="P0802">P0802 — Software Consultancy &amp; Implementation</option>',
+        '  <option value="P0807">P0807 — Off-site Software Exports</option>',
+        '  <option value="P0803">P0803 — Database &amp; Data Processing</option>',
+        '  <option value="P1006">P1006 — Business / Design Consultancy</option>',
+        '  <option value="N/A">N/A — Domestic INR Payment</option>',
+        '</datalist>',
         '<div class="field"><label>Notes</label><input id="m_pnotes" placeholder="50% Advance / Final Balance" /></div>',
         '<button class="btn-primary" id="m_psubmit" onclick="RichmanP2.submitPayment()">Record Payment</button>'
       ].join(''));
@@ -716,6 +736,22 @@
       if (!inv) return;
       document.getElementById('m_pcur').value = inv.currency || 'USD';
       document.getElementById('m_pamt').value = Number(inv.balanceDue || 0);
+      this.syncPaymentPurpose();
+    },
+
+    syncPaymentPurpose: function () {
+      var curEl = document.getElementById('m_pcur');
+      var gwEl = document.getElementById('m_pgate');
+      var purpEl = document.getElementById('m_ppurpose');
+      if (!purpEl) return;
+      var cur = curEl ? String(curEl.value || '').toUpperCase() : '';
+      var gw = gwEl ? String(gwEl.value || '').toLowerCase() : '';
+      var isDom = (cur === 'INR') || gw.indexOf('(inr)') >= 0;
+      if (isDom) {
+        if (!purpEl.value || purpEl.value === 'P0802' || purpEl.value === 'P0807') purpEl.value = 'N/A';
+      } else {
+        if (!purpEl.value || purpEl.value === 'N/A') purpEl.value = 'P0802';
+      }
     },
 
     submitPayment: async function () {
@@ -748,6 +784,8 @@
           inrCredited: inr,
           gateway: document.getElementById('m_pgate').value,
           efiraNo: document.getElementById('m_pfirano').value.trim(),
+          bankUtr: (document.getElementById('m_putr') ? document.getElementById('m_putr').value.trim() : ''),
+          purposeCode: (document.getElementById('m_ppurpose') ? document.getElementById('m_ppurpose').value.trim().toUpperCase() : ''),
           notes: document.getElementById('m_pnotes').value.trim()
         }, fileObj);
 

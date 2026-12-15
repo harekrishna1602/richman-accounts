@@ -1,25 +1,24 @@
 /**
- * Richman Accounts — V1.6.1 Phase 2 Unified Bilingual (EN + ES) Master Engine
+ * Richman Accounts — V1.7.1 Phase 2 Rewired Unified Bilingual (EN + ES) Master Engine
  *
- * Delivers:
- * 1. Unified Saved Items & Composer Line Items:
- *    - Enter Price, Qty & SAC ONCE; store both EN (titleEn / descEn) and ES (titleEs / descEs)
- *      side-by-side inside a single item.
- *    - Clean auto-fallback when only one language is filled.
- * 2. Unified Terms & Conditions (Saved Terms Templates + Composer Terms):
- *    - Store termsEn + termsEs inside one template and switch live on any invoice.
- * 3. Unified Invoice Notes / Subject (Optional Editable Text):
- *    - Store notesEn + notesEs on any invoice and auto-swap when language switches.
- * 4. Unified Payment Profiles (Single Bank Profile -> Dual EN & ES Notes):
- *    - Store wiseNoteEn + wiseNoteEs (and customDetailsEn + customDetailsEs) inside one profile.
- *    - Replaces single Copy button with 1-tap "Copy EN" / "Copy ES" WhatsApp buttons everywhere.
- * 5. Automatic Language Switch Sync:
- *    - Calling setLang('en' | 'es' | 'dual') swaps all item headers, descriptions, terms,
- *      notes, and payment notes live without losing either language.
- * 6. Exposes window.RichmanV161 resolver helpers ready for Phase 3 (v1.6.2 2-Page Split PDF).
+ * Rewired directly against real base repo DOM & APIs:
+ * 1. Composer Line Items (`.item-row` inside `#items-editor`):
+ *    - Shared Qty, Rate & SAC once; dual EN & ES Header + Description slots
+ * 2. Saved Items (`RichmanV2C.openItemModal` / `submitItem` / `insertSavedItem`):
+ *    - Hooks real `#c_it_title` & `#c_it_desc`, stores EN + ES inside one item, renders badges
+ * 3. Terms & Payment Notes (`RichmanV2C.openTermModal` / `submitTerm` / `applyTerms` + `#f_notes`):
+ *    - Hooks real `#c_trm_notes`, stores `notesEn` + `notesEs`, adds `EN | ES` toggle bar above `#f_notes`
+ * 4. Payment Profiles (`RichmanV2C.openPaymentProfileModal` / `submitPaymentProfile` / `toggleProfileFields` / `applyPaymentProfile`):
+ *    - Hooks real `#c_pay_type`, `#c_pay_wise`, `#c_pay_custom`; live-toggles on type switch
+ *    - Upgrades Copy buttons everywhere to 1-tap `Copy EN` & `Copy ES`
+ * 5. Register Reload Refresh:
+ *    - Listens to `ra:invoice-loaded` (from phase2-ledgers.js) & wraps `RichmanV2B.createNewInvoice`
+ *      so loading older invoices from Register never leaks stale previous-draft EN/ES text.
+ * 6. Strict deterministic boot order: Phase C -> Phase D -> Phase F -> Phase G -> Phase H.
  */
 (function () {
-  if (window.__RA_V161_G__) return;
+  if (window.__RA_V170_G__) return;
+  window.__RA_V170_G__ = true;
   window.__RA_V161_G__ = true;
 
   var css = document.createElement('link');
@@ -29,8 +28,8 @@
 
   var DEFAULT_WISE_EN = 'Paying from outside the US? Use Wise to transfer directly to the US ACH details above for the lowest fee.';
   var DEFAULT_WISE_ES = '¿Pagas desde fuera de EE. UU.? Usa Wise para transferir directamente a los datos ACH de EE. UU. indicados arriba con la comisión más baja.';
-  var DEFAULT_TERMS_EN = 'Full payment is due within 7 days of invoice issue date upon project delivery.';
-  var DEFAULT_TERMS_ES = 'El pago total vence dentro de los 7 días posteriores a la fecha de emisión de la factura, una vez entregado el proyecto.';
+  var DEFAULT_NOTES_EN = 'Work begins upon receipt of the advance payment. Remaining balance is payable upon final approval prior to handover.';
+  var DEFAULT_NOTES_ES = 'El trabajo comienza al recibir el anticipo. El saldo restante se paga tras la aprobación final antes de la entrega.';
 
   function toast(msg) {
     if (typeof window.notify === 'function') window.notify(msg);
@@ -66,15 +65,13 @@
       window.RichmanV140.savePresets(data, skipCloud);
       return;
     }
-    try {
-      localStorage.setItem('ra_v2c_presets_v1', JSON.stringify(data));
-    } catch (e) {}
+    try { localStorage.setItem('ra_v2c_presets_v1', JSON.stringify(data)); } catch (e) {}
   }
 
   function looksSpanish(str) {
     var s = String(str || '');
     if (!s.trim()) return false;
-    return /[¿¡áéíóúñÁÉÍÓÚÑ]|\b(pago|factura|proyecto|diseño|desarrollo|servicios|comisión|comision|transferir|envía|envia|vence|días|dias|sitio web|página|pagina|español)\b/i.test(s);
+    return /[¿¡áéíóúñÁÉÍÓÚÑ]|\b(pago|factura|proyecto|diseño|desarrollo|servicios|comisión|comision|transferir|envía|envia|vence|días|dias|sitio web|página|pagina|español|anticipo|entrega)\b/i.test(s);
   }
 
   function getActiveLang() {
@@ -88,7 +85,6 @@
     var fb = String(fallback || '').trim();
     if (lang === 'es') return es || en || fb;
     if (lang === 'en') return en || es || fb;
-    // Dual mode (1-page preview until Phase 3 split): show ES / EN when distinct
     if (en && es && en.toLowerCase() !== es.toLowerCase()) {
       return es + ' / ' + en;
     }
@@ -97,28 +93,18 @@
 
   function ensureItemBilingualFields(item) {
     if (!item || typeof item !== 'object') return item;
-    var rawTitle = String(item.title || item.name || '').trim();
-    var rawDesc = String(item.desc !== undefined ? item.desc : (item.description || '')).trim();
+    var rawTitle = String(item.title || '').trim();
+    var rawDesc = String(item.desc || '').trim();
     if (item.titleEn === undefined && item.titleEs === undefined) {
-      if (looksSpanish(rawTitle)) {
-        item.titleEs = rawTitle;
-        item.titleEn = '';
-      } else {
-        item.titleEn = rawTitle;
-        item.titleEs = '';
-      }
+      if (looksSpanish(rawTitle)) { item.titleEs = rawTitle; item.titleEn = ''; }
+      else { item.titleEn = rawTitle; item.titleEs = ''; }
     } else {
       if (item.titleEn === undefined) item.titleEn = '';
       if (item.titleEs === undefined) item.titleEs = '';
     }
     if (item.descEn === undefined && item.descEs === undefined) {
-      if (looksSpanish(rawDesc)) {
-        item.descEs = rawDesc;
-        item.descEn = '';
-      } else {
-        item.descEn = rawDesc;
-        item.descEs = '';
-      }
+      if (looksSpanish(rawDesc)) { item.descEs = rawDesc; item.descEn = ''; }
+      else { item.descEn = rawDesc; item.descEs = ''; }
     } else {
       if (item.descEn === undefined) item.descEn = '';
       if (item.descEs === undefined) item.descEs = '';
@@ -130,25 +116,18 @@
     ensureItemBilingualFields(item);
     var l = lang || getActiveLang();
     return {
-      title: pickBiText(item.titleEn, item.titleEs, l, item.title || item.name || ''),
-      desc: pickBiText(item.descEn, item.descEs, l, item.desc !== undefined ? item.desc : (item.description || '')),
+      title: pickBiText(item.titleEn, item.titleEs, l, item.title || ''),
+      desc: pickBiText(item.descEn, item.descEs, l, item.desc || ''),
       sac: String(item.sac || '').trim(),
       qty: Number(item.qty || 1),
-      rate: Number(item.rate || item.price || 0)
+      rate: Number(item.rate || 0)
     };
-  }
-
-  function resolveTermsForLang(st, lang) {
-    var s = st || window.state || {};
-    var l = lang || getActiveLang();
-    var legacy = String(s.terms || s.paymentTerms || '').trim();
-    return pickBiText(s.termsEn, s.termsEs, l, legacy);
   }
 
   function resolveNotesForLang(st, lang) {
     var s = st || window.state || {};
     var l = lang || getActiveLang();
-    var legacy = String(s.notes || s.clientNote || s.subject || '').trim();
+    var legacy = String(s.notes || '').trim();
     return pickBiText(s.notesEn, s.notesEs, l, legacy);
   }
 
@@ -181,15 +160,10 @@
 
     data.terms.forEach(function (t) {
       if (!t) return;
-      var raw = String(t.body || t.text || t.terms || '').trim();
-      if (t.bodyEn === undefined && t.bodyEs === undefined && raw) {
-        if (looksSpanish(raw)) {
-          t.bodyEs = raw;
-          t.bodyEn = '';
-        } else {
-          t.bodyEn = raw;
-          t.bodyEs = '';
-        }
+      var raw = String(t.notes || '').trim();
+      if (t.notesEn === undefined && t.notesEs === undefined && raw) {
+        if (looksSpanish(raw)) { t.notesEs = raw; t.notesEn = ''; }
+        else { t.notesEn = raw; t.notesEs = ''; }
         changed = true;
       }
     });
@@ -197,49 +171,21 @@
     data.payments.forEach(function (p) {
       if (!p) return;
       if (p.wiseNoteEn === undefined && p.wiseNoteEs === undefined && p.wiseNote) {
-        if (looksSpanish(p.wiseNote)) {
-          p.wiseNoteEs = String(p.wiseNote).trim();
-          p.wiseNoteEn = '';
-        } else {
-          p.wiseNoteEn = String(p.wiseNote).trim();
-          p.wiseNoteEs = '';
-        }
+        if (looksSpanish(p.wiseNote)) { p.wiseNoteEs = String(p.wiseNote).trim(); p.wiseNoteEn = ''; }
+        else { p.wiseNoteEn = String(p.wiseNote).trim(); p.wiseNoteEs = ''; }
         changed = true;
       }
       if (p.customDetailsEn === undefined && p.customDetailsEs === undefined && p.customDetails) {
-        if (looksSpanish(p.customDetails)) {
-          p.customDetailsEs = String(p.customDetails).trim();
-          p.customDetailsEn = '';
-        } else {
-          p.customDetailsEn = String(p.customDetails).trim();
-          p.customDetailsEs = '';
-        }
+        if (looksSpanish(p.customDetails)) { p.customDetailsEs = String(p.customDetails).trim(); p.customDetailsEn = ''; }
+        else { p.customDetailsEn = String(p.customDetails).trim(); p.customDetailsEs = ''; }
         changed = true;
       }
     });
 
-    if (changed) {
-      savePresets(data, true);
-    }
-
-    // Also initialize current invoice state bilingual fields cleanly
-    if (window.state) {
-      var s = window.state;
-      if (Array.isArray(s.items)) {
-        s.items.forEach(ensureItemBilingualFields);
-      }
-      if (s.termsEn === undefined && s.termsEs === undefined && s.terms) {
-        if (looksSpanish(s.terms)) { s.termsEs = s.terms; s.termsEn = ''; }
-        else { s.termsEn = s.terms; s.termsEs = ''; }
-      }
-      if (s.notesEn === undefined && s.notesEs === undefined && s.notes) {
-        if (looksSpanish(s.notes)) { s.notesEs = s.notes; s.notesEn = ''; }
-        else { s.notesEn = s.notes; s.notesEs = ''; }
-      }
-    }
+    if (changed) savePresets(data, true);
   }
 
-  /* ==================== APPLY LANGUAGE TO LIVE INVOICE STATE ==================== */
+  /* ==================== SYNC ACTIVE STATE TO LANGUAGE ==================== */
   function syncActiveStateToLanguage(targetLang, opts) {
     if (!window.state) return;
     var o = opts || {};
@@ -250,35 +196,22 @@
       s.items.forEach(function (it) {
         var resolved = resolveItemForLang(it, lang);
         it.title = resolved.title;
-        if (it.desc !== undefined) it.desc = resolved.desc;
-        if (it.description !== undefined) it.description = resolved.desc;
-        if (it.desc === undefined && it.description === undefined) it.desc = resolved.desc;
+        it.desc = resolved.desc;
       });
-    }
-
-    if (s.termsEn !== undefined || s.termsEs !== undefined) {
-      var resTerms = resolveTermsForLang(s, lang);
-      if (resTerms) {
-        s.terms = resTerms;
-        if (!o.skipDom) {
-          var termsEl = findTermsTextarea();
-          if (termsEl && termsEl.value !== resTerms) termsEl.value = resTerms;
-        }
-      }
     }
 
     if (s.notesEn !== undefined || s.notesEs !== undefined) {
       var resNotes = resolveNotesForLang(s, lang);
-      if (resNotes || s.notesEn === '' || s.notesEs === '') {
-        s.notes = resNotes;
-        if (!o.skipDom) {
-          var notesEl = findNotesTextarea();
-          if (notesEl && notesEl.value !== resNotes) notesEl.value = resNotes;
+      s.notes = resNotes;
+      if (!o.skipDom) {
+        var notesEl = document.getElementById('f_notes');
+        if (notesEl) {
+          var editLang = _notesEditLang || (lang === 'es' ? 'es' : 'en');
+          notesEl.value = String((editLang === 'es' ? s.notesEs : s.notesEn) || resNotes || '');
         }
       }
     }
 
-    // Update active paymentProfileSnapshot wiseNote/customDetails to match target language
     var activeProf = (window.RichmanV140 && window.RichmanV140.getActivePaymentProfile)
       ? window.RichmanV140.getActivePaymentProfile()
       : null;
@@ -287,59 +220,46 @@
       snap.wiseNote = resolvePaymentNoteForLang(activeProf, 'wiseNote', lang);
       snap.customDetails = resolvePaymentNoteForLang(activeProf, 'customDetails', lang);
       s.paymentProfileSnapshot = snap;
+      // Keep Phase 1 ACH state.wise in sync for base renderInvoice()!
+      if (activeProf.type === 'ach' && snap.wiseNote) {
+        s.wise = snap.wiseNote;
+      }
     }
 
     if (!o.skipPersist && typeof window.persistState === 'function') window.persistState();
   }
 
-  /* ==================== 1. COMPOSER LINE ITEMS BILINGUAL UI ==================== */
-  var _composerItemSlotLang = Object.create(null); // per-item active editor tab ('en' | 'es' | 'both')
+  /* ==================== 1. COMPOSER LINE ITEMS (REAL `.item-row`) ==================== */
+  var _composerItemSlotLang = Object.create(null);
 
-  function enhanceComposerItemBoxes() {
+  function enhanceComposerItemRows() {
     var container = document.getElementById('items-editor');
     if (!container || !window.state || !Array.isArray(window.state.items)) return;
 
     var activeLang = getActiveLang();
-    var boxes = container.querySelectorAll('.item-box');
-    boxes.forEach(function (box, idx) {
+    var rows = container.querySelectorAll('.item-row, .item-box');
+    rows.forEach(function (box, idx) {
       var item = window.state.items[idx];
       if (!item) return;
       ensureItemBilingualFields(item);
 
-      // Hide raw legacy single-language title/desc inputs (including <input> without an explicit type attr)
-      var allInputs = Array.prototype.slice.call(box.querySelectorAll('input'));
-      var titleInp = null;
-      for (var ti = 0; ti < allInputs.length; ti++) {
-        var cand = allInputs[ti];
-        if (cand.closest('.v161-bi-panel') || cand.closest('.v2d-sac-row')) continue;
-        var tp = (cand.getAttribute('type') || 'text').toLowerCase();
-        if (tp === 'number' || tp === 'hidden' || tp === 'checkbox' || tp === 'radio' || tp === 'date') continue;
-        if (cand.getAttribute('list') === 'v2d-sac-list') continue;
-        titleInp = cand;
-        break;
-      }
-      var descInp = box.querySelector('textarea');
-      if (titleInp && !titleInp.closest('.v161-bi-panel')) {
-        titleInp.classList.add('v161-hide-legacy-input');
-        var tLbl = titleInp.previousElementSibling;
-        if (tLbl && tLbl.tagName === 'LABEL') tLbl.classList.add('v161-hide-legacy-input');
-      }
-      if (descInp && !descInp.closest('.v161-bi-panel')) {
-        descInp.classList.add('v161-hide-legacy-input');
-        var dLbl = descInp.previousElementSibling;
-        if (dLbl && dLbl.tagName === 'LABEL') dLbl.classList.add('v161-hide-legacy-input');
-      }
+      // Hide raw base title input & description textarea inside `.item-row`
+      var allFields = Array.prototype.slice.call(box.querySelectorAll(':scope > .field'));
+      allFields.forEach(function (fld) {
+        if (fld.querySelector('input[placeholder="Service title"], textarea[placeholder="Deliverables / details"]')) {
+          fld.classList.add('v161-hide-legacy-input');
+        }
+      });
 
       if (box.querySelector('.v161-bi-panel')) return;
 
       var mode = _composerItemSlotLang[idx] || 'both';
-      var panel = document.createElement('div');
-      panel.className = 'v161-bi-panel';
-      panel.setAttribute('data-item-idx', String(idx));
-
       var showEn = (mode === 'both' || mode === 'en');
       var showEs = (mode === 'both' || mode === 'es');
 
+      var panel = document.createElement('div');
+      panel.className = 'v161-bi-panel';
+      panel.setAttribute('data-item-idx', String(idx));
       panel.innerHTML =
         '<div class="v161-bi-head">' +
           '<span class="v161-bi-label">Item Text (EN + ES)</span>' +
@@ -367,116 +287,90 @@
               'oninput="RichmanV161.updateComposerItemField(' + idx + ',\'descEs\',this.value)">' + safeEsc(item.descEs || '') + '</textarea>' +
           '</div>' +
         '</div>' +
-        '<div class="v161-mini-hint">Shared Price, Qty &amp; SAC below. Blank language auto-falls back to the filled one.</div>';
+        '<div class="v161-mini-hint">Shared Qty, Rate &amp; SAC below. Blank language auto-falls back to the filled one.</div>';
 
-      // Insert panel right at the top of the item box (after its item header/delete row if any)
-      var topRow = box.querySelector('.item-head, .item-top, .row-head');
-      if (topRow && topRow.nextSibling) {
-        box.insertBefore(panel, topRow.nextSibling);
-      } else {
-        box.insertBefore(panel, box.firstChild);
-      }
+      var headRow = box.querySelector('.item-head');
+      if (headRow && headRow.nextSibling) box.insertBefore(panel, headRow.nextSibling);
+      else box.insertBefore(panel, box.firstChild);
     });
   }
 
-  /* ==================== 2 & 3. COMPOSER TERMS & NOTES EN/ES SLOTS ==================== */
-  function findTermsTextarea() {
-    return document.getElementById('inp_terms') ||
-      document.getElementById('terms') ||
-      document.querySelector('#screen-editor textarea[id*="term"], #screen-compose textarea[id*="term"]');
-  }
-
-  function findNotesTextarea() {
-    return document.getElementById('inp_notes') ||
-      document.getElementById('notes') ||
-      document.getElementById('inp_note') ||
-      document.querySelector('#screen-editor textarea[id*="note"], #screen-compose textarea[id*="note"]');
-  }
-
-  var _termsEditLang = null;
+  /* ==================== 2. COMPOSER TERMS & NOTES DUAL BAR (REAL `#f_notes`) ==================== */
   var _notesEditLang = null;
 
-  function enhanceDualTextareaControl(textareaEl, kind) {
-    if (!textareaEl || !window.state) return;
-    var wrap = textareaEl.closest('.field') || textareaEl.parentNode;
+  function enhanceComposerNotesBar() {
+    var notesEl = document.getElementById('f_notes');
+    if (!notesEl || !window.state) return;
+    var wrap = notesEl.closest('.field') || notesEl.parentNode;
     if (!wrap) return;
 
-    var barId = 'v161-bar-' + kind;
     var s = window.state;
-    var enKey = kind === 'terms' ? 'termsEn' : 'notesEn';
-    var esKey = kind === 'terms' ? 'termsEs' : 'notesEs';
-    var legacyKey = kind === 'terms' ? 'terms' : 'notes';
-
-    if (s[enKey] === undefined && s[esKey] === undefined && s[legacyKey]) {
-      if (looksSpanish(s[legacyKey])) { s[esKey] = s[legacyKey]; s[enKey] = ''; }
-      else { s[enKey] = s[legacyKey]; s[esKey] = ''; }
+    if (s.notesEn === undefined && s.notesEs === undefined) {
+      var raw = String(s.notes || '').trim();
+      if (raw) {
+        if (looksSpanish(raw)) { s.notesEs = raw; s.notesEn = ''; }
+        else { s.notesEn = raw; s.notesEs = ''; }
+      } else {
+        s.notesEn = ''; s.notesEs = '';
+      }
     }
 
-    var activeEditLang = (kind === 'terms' ? _termsEditLang : _notesEditLang) || (getActiveLang() === 'es' ? 'es' : 'en');
-    var hasEn = !!String(s[enKey] || '').trim();
-    var hasEs = !!String(s[esKey] || '').trim();
+    var activeEdit = _notesEditLang || (getActiveLang() === 'es' ? 'es' : 'en');
+    var hasEn = !!String(s.notesEn || '').trim();
+    var hasEs = !!String(s.notesEs || '').trim();
     var statusTxt = (hasEn && hasEs) ? 'EN + ES Ready' : (hasEn ? 'EN filled' : (hasEs ? 'ES filled' : 'Empty'));
     var statusCls = (hasEn && hasEs) ? 'v161-status-dot' : 'v161-status-dot partial';
 
-    var bar = document.getElementById(barId);
+    var bar = document.getElementById('v161-bar-notes');
     if (!bar) {
       bar = document.createElement('div');
-      bar.id = barId;
+      bar.id = 'v161-bar-notes';
       bar.className = 'v161-field-bar';
-      wrap.insertBefore(bar, textareaEl);
+      wrap.insertBefore(bar, notesEl);
     }
 
     bar.innerHTML =
       '<div style="display:flex;align-items:center;gap:6px;">' +
-        '<span class="v161-field-bar-title">Editing ' + activeEditLang.toUpperCase() + '</span>' +
+        '<span class="v161-field-bar-title">Terms &amp; Notes (' + activeEdit.toUpperCase() + ')</span>' +
         '<span class="' + statusCls + '">' + statusTxt + '</span>' +
       '</div>' +
       '<div class="v161-bi-pills">' +
-        '<button type="button" class="v161-pill-btn' + (activeEditLang === 'en' ? ' active' : '') + '" onclick="RichmanV161.switchFieldLang(\'' + kind + '\',\'en\')">EN</button>' +
-        '<button type="button" class="v161-pill-btn' + (activeEditLang === 'es' ? ' active' : '') + '" onclick="RichmanV161.switchFieldLang(\'' + kind + '\',\'es\')">ES</button>' +
+        '<button type="button" class="v161-pill-btn' + (activeEdit === 'en' ? ' active' : '') + '" onclick="RichmanV161.switchNotesLang(\'en\')">EN</button>' +
+        '<button type="button" class="v161-pill-btn' + (activeEdit === 'es' ? ' active' : '') + '" onclick="RichmanV161.switchNotesLang(\'es\')">ES</button>' +
       '</div>';
 
-    if (!textareaEl.__v161Bound) {
-      textareaEl.__v161Bound = true;
-      textareaEl.addEventListener('input', function () {
-        var curEdit = (kind === 'terms' ? _termsEditLang : _notesEditLang) || (getActiveLang() === 'es' ? 'es' : 'en');
-        var val = textareaEl.value;
-        if (curEdit === 'es') window.state[esKey] = val;
-        else window.state[enKey] = val;
-        window.state[legacyKey] = (kind === 'terms')
-          ? resolveTermsForLang(window.state, getActiveLang())
-          : resolveNotesForLang(window.state, getActiveLang());
+    if (!notesEl.__v170BiBound) {
+      notesEl.__v170BiBound = true;
+      // Intercept oninput on #f_notes cleanly (base index.html has oninput="syncState()")
+      notesEl.addEventListener('input', function () {
+        var curEdit = _notesEditLang || (getActiveLang() === 'es' ? 'es' : 'en');
+        if (curEdit === 'es') window.state.notesEs = notesEl.value;
+        else window.state.notesEn = notesEl.value;
+        window.state.notes = resolveNotesForLang(window.state, getActiveLang());
         if (typeof window.persistState === 'function') window.persistState();
         if (typeof window.renderInvoice === 'function') window.renderInvoice();
-        enhanceDualTextareaControl(textareaEl, kind);
+        enhanceComposerNotesBar();
       });
     }
   }
 
-  function switchFieldLang(kind, lang) {
-    if (kind === 'terms') _termsEditLang = lang;
-    else _notesEditLang = lang;
-
-    var el = kind === 'terms' ? findTermsTextarea() : findNotesTextarea();
+  function switchNotesLang(lang) {
+    _notesEditLang = lang;
+    var el = document.getElementById('f_notes');
     if (!el || !window.state) return;
-    var key = (kind === 'terms')
-      ? (lang === 'es' ? 'termsEs' : 'termsEn')
-      : (lang === 'es' ? 'notesEs' : 'notesEn');
-    el.value = String(window.state[key] || '');
-    el.placeholder = (kind === 'terms')
-      ? (lang === 'es' ? DEFAULT_TERMS_ES : DEFAULT_TERMS_EN)
-      : (lang === 'es' ? 'Notas del proyecto o mensaje adicional (ES)...' : 'Project notes or subject line (EN)...');
-    enhanceDualTextareaControl(el, kind);
+    el.value = String((lang === 'es' ? window.state.notesEs : window.state.notesEn) || '');
+    el.placeholder = lang === 'es' ? DEFAULT_NOTES_ES : DEFAULT_NOTES_EN;
+    enhanceComposerNotesBar();
     el.focus();
   }
 
-  /* ==================== 4. PATCH V2C MODALS (SAVED ITEMS, TERMS, PAYMENT PROFILES) ==================== */
-  function patchPresetModalsForBilingual() {
+  /* ==================== 3. PATCH REAL V2C MODALS (ITEMS, TERMS, PAYMENT PROFILES) ==================== */
+  function patchPresetModals() {
     var V2C = window.RichmanV2C;
-    if (!V2C || V2C.__v161BiPatched) return;
-    V2C.__v161BiPatched = true;
+    if (!V2C || V2C.__v170BiPatched) return;
+    V2C.__v170BiPatched = true;
 
-    /* ---------- A. SAVED ITEMS MODAL (EN + ES HEADER & DESC, SHARED PRICE & SAC) ---------- */
+    /* ---------- A. SAVED ITEMS MODAL (`#c_it_title`, `#c_it_desc`) ---------- */
     var prevOpenItem = V2C.openItemModal.bind(V2C);
     V2C.openItemModal = function (itemId) {
       prevOpenItem(itemId);
@@ -487,60 +381,45 @@
       var body = document.getElementById('p2-modal-body');
       if (!body || document.getElementById('v161_it_title_en')) return;
 
-      var baseTitleInp = body.querySelector('#c_it_title, #c_it_name, input[id*="title"], input[id*="name"]');
-      var baseDescInp = body.querySelector('#c_it_desc, textarea');
-
-      var enTitleVal = it ? (it.titleEn || '') : (baseTitleInp ? baseTitleInp.value : '');
-      var enDescVal = it ? (it.descEn || '') : (baseDescInp ? baseDescInp.value : '');
-      var esTitleVal = it ? (it.titleEs || '') : '';
-      var esDescVal = it ? (it.descEs || '') : '';
-
-      // Hide raw single-language fields cleanly while keeping them in DOM synced for base submit validation
-      if (baseTitleInp) {
-        var f1 = baseTitleInp.closest('.field');
-        if (f1) f1.classList.add('v161-hide-legacy-input');
-      }
-      if (baseDescInp) {
-        var f2 = baseDescInp.closest('.field');
-        if (f2) f2.classList.add('v161-hide-legacy-input');
-      }
+      var baseTitle = document.getElementById('c_it_title');
+      var baseDesc = document.getElementById('c_it_desc');
+      if (baseTitle && baseTitle.closest('.field')) baseTitle.closest('.field').classList.add('v161-hide-legacy-input');
+      if (baseDesc && baseDesc.closest('.field')) baseDesc.closest('.field').classList.add('v161-hide-legacy-input');
 
       var block = document.createElement('div');
       block.className = 'v161-bi-panel';
       block.style.marginTop = '0';
       block.style.marginBottom = '10px';
       block.innerHTML =
-        '<div class="v161-bi-head">' +
-          '<span class="v161-bi-label">Unified Bilingual Item (Shared Price &amp; SAC)</span>' +
-        '</div>' +
+        '<div class="v161-bi-head"><span class="v161-bi-label">Unified Bilingual Item (Shared Price &amp; SAC)</span></div>' +
         '<div class="v161-bi-grid">' +
           '<div class="v161-lang-box">' +
             '<span class="v161-lang-tag en">ENGLISH (EN)</span>' +
-            '<input id="v161_it_title_en" type="text" placeholder="Item Header (EN) — e.g. Website Design & Build" value="' + safeEsc(enTitleVal) + '" />' +
-            '<textarea id="v161_it_desc_en" placeholder="Description (EN) — optional scope details">' + safeEsc(enDescVal) + '</textarea>' +
+            '<input id="v161_it_title_en" type="text" placeholder="Item Header (EN) — e.g. Website Design & Build" value="' + safeEsc(it ? (it.titleEn || '') : '') + '" />' +
+            '<textarea id="v161_it_desc_en" placeholder="Description (EN) — optional scope details">' + safeEsc(it ? (it.descEn || '') : '') + '</textarea>' +
           '</div>' +
           '<div class="v161-lang-box">' +
             '<span class="v161-lang-tag es">ESPAÑOL (ES)</span>' +
-            '<input id="v161_it_title_es" type="text" placeholder="Encabezado (ES) — ej. Diseño y Desarrollo Web" value="' + safeEsc(esTitleVal) + '" />' +
-            '<textarea id="v161_it_desc_es" placeholder="Descripción (ES) — detalles opcionales del servicio">' + safeEsc(esDescVal) + '</textarea>' +
+            '<input id="v161_it_title_es" type="text" placeholder="Encabezado (ES) — ej. Diseño y Desarrollo Web" value="' + safeEsc(it ? (it.titleEs || '') : '') + '" />' +
+            '<textarea id="v161_it_desc_es" placeholder="Descripción (ES) — detalles opcionales">' + safeEsc(it ? (it.descEs || '') : '') + '</textarea>' +
           '</div>' +
         '</div>';
 
       body.insertBefore(block, body.firstChild);
 
-      function syncBaseInputs() {
+      function syncBase() {
         var te = (document.getElementById('v161_it_title_en') || {}).value || '';
         var ts = (document.getElementById('v161_it_title_es') || {}).value || '';
         var de = (document.getElementById('v161_it_desc_en') || {}).value || '';
         var ds = (document.getElementById('v161_it_desc_es') || {}).value || '';
-        if (baseTitleInp) baseTitleInp.value = te.trim() || ts.trim();
-        if (baseDescInp) baseDescInp.value = de.trim() || ds.trim();
+        if (baseTitle) baseTitle.value = te.trim() || ts.trim();
+        if (baseDesc) baseDesc.value = de.trim() || ds.trim();
       }
       ['v161_it_title_en', 'v161_it_title_es', 'v161_it_desc_en', 'v161_it_desc_es'].forEach(function (id) {
         var el = document.getElementById(id);
-        if (el) el.addEventListener('input', syncBaseInputs);
+        if (el) el.addEventListener('input', syncBase);
       });
-      syncBaseInputs();
+      syncBase();
     };
 
     var prevSubmitItem = V2C.submitItem.bind(V2C);
@@ -550,13 +429,10 @@
       var descEn = ((document.getElementById('v161_it_desc_en') || {}).value || '').trim();
       var descEs = ((document.getElementById('v161_it_desc_es') || {}).value || '').trim();
 
-      var body = document.getElementById('p2-modal-body');
-      if (body) {
-        var bt = body.querySelector('#c_it_title, #c_it_name, input[id*="title"], input[id*="name"]');
-        var bd = body.querySelector('#c_it_desc, textarea:not([id^="v161_"])');
-        if (bt) bt.value = titleEn || titleEs || bt.value;
-        if (bd) bd.value = descEn || descEs || bd.value;
-      }
+      var bt = document.getElementById('c_it_title');
+      var bd = document.getElementById('c_it_desc');
+      if (bt) bt.value = titleEn || titleEs || bt.value;
+      if (bd) bd.value = descEn || descEs || bd.value;
 
       var beforeIds = loadPresets().items.map(function (x) { return x.id; });
       prevSubmitItem(itemId);
@@ -564,8 +440,7 @@
       var data = loadPresets();
       var target = itemId
         ? data.items.find(function (x) { return x.id === itemId; })
-        : data.items.find(function (x) { return beforeIds.indexOf(x.id) < 0; }) || data.items[data.items.length - 1];
-
+        : data.items.find(function (x) { return beforeIds.indexOf(x.id) < 0; }) || data.items[0];
       if (target) {
         target.titleEn = titleEn;
         target.titleEs = titleEs;
@@ -578,7 +453,7 @@
       }
     };
 
-    /* ---------- B. INSERT SAVED ITEM -> CARRY BOTH EN & ES INTO COMPOSER LINE ITEM ---------- */
+    /* ---------- B. INSERT SAVED ITEM -> CARRY EN + ES INTO COMPOSER `.item-row` ---------- */
     var prevInsert = V2C.insertSavedItem.bind(V2C);
     V2C.insertSavedItem = function (itemId) {
       var data = loadPresets();
@@ -609,118 +484,107 @@
       }
     };
 
-    /* ---------- C. TERMS TEMPLATES MODAL (EN + ES TERMS IN ONE TEMPLATE) ---------- */
-    if (typeof V2C.openTermModal === 'function') {
-      var prevOpenTerm = V2C.openTermModal.bind(V2C);
-      V2C.openTermModal = function (termId) {
-        prevOpenTerm(termId);
-        var data = loadPresets();
-        var t = termId ? data.terms.find(function (x) { return x.id === termId; }) : null;
-        var body = document.getElementById('p2-modal-body');
-        if (!body || document.getElementById('v161_term_en')) return;
+    /* ---------- C. TERMS TEMPLATE MODAL (REAL `#c_trm_notes` + `RichmanV2C.applyTerms`) ---------- */
+    var prevOpenTerm = V2C.openTermModal.bind(V2C);
+    V2C.openTermModal = function (termId) {
+      prevOpenTerm(termId);
+      var data = loadPresets();
+      var t = termId ? data.terms.find(function (x) { return x.id === termId; }) : null;
+      var body = document.getElementById('p2-modal-body');
+      var baseTa = document.getElementById('c_trm_notes');
+      if (!body || !baseTa || document.getElementById('v161_term_en')) return;
 
-        var baseTa = body.querySelector('textarea');
-        var rawVal = baseTa ? baseTa.value : '';
-        var enVal = t ? (t.bodyEn !== undefined ? t.bodyEn : (looksSpanish(rawVal) ? '' : rawVal)) : '';
-        var esVal = t ? (t.bodyEs !== undefined ? t.bodyEs : (looksSpanish(rawVal) ? rawVal : '')) : '';
+      var raw = String((t && t.notes) || baseTa.value || '').trim();
+      var enVal = (t && t.notesEn !== undefined) ? t.notesEn : (looksSpanish(raw) ? '' : raw);
+      var esVal = (t && t.notesEs !== undefined) ? t.notesEs : (looksSpanish(raw) ? raw : '');
 
-        if (baseTa) {
-          var f = baseTa.closest('.field');
-          if (f) f.classList.add('v161-hide-legacy-input');
-        }
+      if (baseTa.closest('.field')) baseTa.closest('.field').classList.add('v161-hide-legacy-input');
 
-        var box = document.createElement('div');
-        box.className = 'v161-bi-panel';
-        box.style.marginBottom = '10px';
-        box.innerHTML =
-          '<div class="v161-bi-head">' +
-            '<span class="v161-bi-label">Bilingual Terms &amp; Conditions</span>' +
+      var box = document.createElement('div');
+      box.className = 'v161-bi-panel';
+      box.style.marginBottom = '10px';
+      box.innerHTML =
+        '<div class="v161-bi-head"><span class="v161-bi-label">Bilingual Terms &amp; Payment Notes</span></div>' +
+        '<div class="v161-bi-grid">' +
+          '<div class="v161-lang-box">' +
+            '<span class="v161-lang-tag en">ENGLISH (EN)</span>' +
+            '<textarea id="v161_term_en" placeholder="' + safeEsc(DEFAULT_NOTES_EN) + '">' + safeEsc(enVal) + '</textarea>' +
           '</div>' +
-          '<div class="v161-bi-grid">' +
-            '<div class="v161-lang-box">' +
-              '<span class="v161-lang-tag en">ENGLISH (EN)</span>' +
-              '<textarea id="v161_term_en" placeholder="' + safeEsc(DEFAULT_TERMS_EN) + '">' + safeEsc(enVal) + '</textarea>' +
-            '</div>' +
-            '<div class="v161-lang-box">' +
-              '<span class="v161-lang-tag es">ESPAÑOL (ES)</span>' +
-              '<textarea id="v161_term_es" placeholder="' + safeEsc(DEFAULT_TERMS_ES) + '">' + safeEsc(esVal) + '</textarea>' +
-            '</div>' +
-          '</div>';
+          '<div class="v161-lang-box">' +
+            '<span class="v161-lang-tag es">ESPAÑOL (ES)</span>' +
+            '<textarea id="v161_term_es" placeholder="' + safeEsc(DEFAULT_NOTES_ES) + '">' + safeEsc(esVal) + '</textarea>' +
+          '</div>' +
+        '</div>';
 
-        var btn = body.querySelector('button.btn-primary');
-        if (btn) body.insertBefore(box, btn);
-        else body.appendChild(box);
+      var btn = body.querySelector('button.btn-primary');
+      if (btn) body.insertBefore(box, btn);
+      else body.appendChild(box);
 
-        function syncBaseTerm() {
-          var te = ((document.getElementById('v161_term_en') || {}).value || '').trim();
-          var ts = ((document.getElementById('v161_term_es') || {}).value || '').trim();
-          if (baseTa) baseTa.value = te || ts;
-        }
-        ['v161_term_en', 'v161_term_es'].forEach(function (id) {
-          var el = document.getElementById(id);
-          if (el) el.addEventListener('input', syncBaseTerm);
-        });
-        syncBaseTerm();
-      };
-    }
-
-    if (typeof V2C.submitTerm === 'function') {
-      var prevSubmitTerm = V2C.submitTerm.bind(V2C);
-      V2C.submitTerm = function (termId) {
-        var bodyEn = ((document.getElementById('v161_term_en') || {}).value || '').trim();
-        var bodyEs = ((document.getElementById('v161_term_es') || {}).value || '').trim();
-        var body = document.getElementById('p2-modal-body');
-        if (body) {
-          var baseTa = body.querySelector('textarea:not([id^="v161_"])');
-          if (baseTa) baseTa.value = bodyEn || bodyEs || baseTa.value;
-        }
-        var beforeIds = loadPresets().terms.map(function (x) { return x.id; });
-        prevSubmitTerm(termId);
-
-        var data = loadPresets();
-        var target = termId
-          ? data.terms.find(function (x) { return x.id === termId; })
-          : data.terms.find(function (x) { return beforeIds.indexOf(x.id) < 0; }) || data.terms[data.terms.length - 1];
-
-        if (target) {
-          target.bodyEn = bodyEn;
-          target.bodyEs = bodyEs;
-          target.body = bodyEn || bodyEs || target.body || '';
-          target.text = target.body;
-          savePresets(data);
-        }
-      };
-    }
-
-    // Apply Saved Term Template -> loads BOTH termsEn & termsEs onto invoice
-    ['applySavedTerm', 'insertSavedTerm', 'useSavedTerm', 'selectTermTemplate'].forEach(function (fnName) {
-      if (typeof V2C[fnName] === 'function') {
-        var origApply = V2C[fnName].bind(V2C);
-        V2C[fnName] = function (termId) {
-          var res = origApply(termId);
-          var data = loadPresets();
-          var t = data.terms.find(function (x) { return x.id === termId; });
-          if (t && window.state) {
-            var raw = String(t.body || t.text || t.terms || '').trim();
-            window.state.termsEn = t.bodyEn !== undefined ? t.bodyEn : (looksSpanish(raw) ? '' : raw);
-            window.state.termsEs = t.bodyEs !== undefined ? t.bodyEs : (looksSpanish(raw) ? raw : '');
-            var resolved = resolveTermsForLang(window.state, getActiveLang());
-            window.state.terms = resolved;
-            var ta = findTermsTextarea();
-            if (ta) {
-              _termsEditLang = getActiveLang() === 'es' ? 'es' : 'en';
-              ta.value = _termsEditLang === 'es' ? (window.state.termsEs || resolved) : (window.state.termsEn || resolved);
-              enhanceDualTextareaControl(ta, 'terms');
-            }
-            if (typeof window.persistState === 'function') window.persistState();
-            if (typeof window.renderInvoice === 'function') window.renderInvoice();
-          }
-          return res;
-        };
+      function syncBaseTerm() {
+        var te = ((document.getElementById('v161_term_en') || {}).value || '').trim();
+        var ts = ((document.getElementById('v161_term_es') || {}).value || '').trim();
+        baseTa.value = te || ts;
       }
-    });
+      ['v161_term_en', 'v161_term_es'].forEach(function (id) {
+        var el = document.getElementById(id);
+        if (el) el.addEventListener('input', syncBaseTerm);
+      });
+      syncBaseTerm();
+    };
 
-    /* ---------- D. PAYMENT PROFILE MODAL (SHARED BANK DETAILS + EN & ES NOTES) ---------- */
+    var prevSubmitTerm = V2C.submitTerm.bind(V2C);
+    V2C.submitTerm = function (termId) {
+      var notesEn = ((document.getElementById('v161_term_en') || {}).value || '').trim();
+      var notesEs = ((document.getElementById('v161_term_es') || {}).value || '').trim();
+      var baseTa = document.getElementById('c_trm_notes');
+      if (baseTa) baseTa.value = notesEn || notesEs || baseTa.value;
+
+      var beforeIds = loadPresets().terms.map(function (x) { return x.id; });
+      prevSubmitTerm(termId);
+
+      var data = loadPresets();
+      var target = termId
+        ? data.terms.find(function (x) { return x.id === termId; })
+        : data.terms.find(function (x) { return beforeIds.indexOf(x.id) < 0; }) || data.terms[data.terms.length - 1];
+
+      if (target) {
+        target.notesEn = notesEn;
+        target.notesEs = notesEs;
+        target.notes = notesEn || notesEs || target.notes || '';
+        savePresets(data);
+      }
+    };
+
+    var prevApplyTerms = V2C.applyTerms.bind(V2C);
+    V2C.applyTerms = function (termId, silent) {
+      prevApplyTerms(termId, silent);
+      var data = loadPresets();
+      var t = data.terms.find(function (x) { return x.id === termId; });
+      if (t && window.state) {
+        var raw = String(t.notes || '').trim();
+        window.state.notesEn = t.notesEn !== undefined ? t.notesEn : (looksSpanish(raw) ? '' : raw);
+        window.state.notesEs = t.notesEs !== undefined ? t.notesEs : (looksSpanish(raw) ? raw : '');
+        var resolved = resolveNotesForLang(window.state, getActiveLang());
+        window.state.notes = resolved;
+        _notesEditLang = getActiveLang() === 'es' ? 'es' : 'en';
+        var el = document.getElementById('f_notes');
+        if (el) el.value = String((_notesEditLang === 'es' ? window.state.notesEs : window.state.notesEn) || resolved || '');
+        enhanceComposerNotesBar();
+        if (typeof window.persistState === 'function') window.persistState();
+        if (typeof window.renderInvoice === 'function') window.renderInvoice();
+      }
+    };
+
+    /* ---------- D. PAYMENT PROFILE MODAL (REAL `#c_pay_type`, `#c_pay_wise`, `#c_pay_custom`) ---------- */
+    var _refreshPayTypeUi = null;
+    if (typeof V2C.toggleProfileFields === 'function') {
+      var prevToggle = V2C.toggleProfileFields.bind(V2C);
+      V2C.toggleProfileFields = function () {
+        prevToggle();
+        if (typeof _refreshPayTypeUi === 'function') _refreshPayTypeUi();
+      };
+    }
+
     var prevOpenPay = V2C.openPaymentProfileModal.bind(V2C);
     V2C.openPaymentProfileModal = function (profileId) {
       prevOpenPay(profileId);
@@ -729,125 +593,78 @@
       var body = document.getElementById('p2-modal-body');
       if (!body || document.getElementById('v161_pay_wise_en')) return;
 
-      var baseWiseInp = body.querySelector('#c_pay_wise, input[id*="wise"], textarea[id*="wise"]');
-      var baseCustomInp = body.querySelector('#c_pay_custom, textarea[id*="custom"]');
-      var rawWise = (p && p.wiseNote) || (baseWiseInp ? baseWiseInp.value : '') || '';
-      var rawCust = (p && p.customDetails) || (baseCustomInp ? baseCustomInp.value : '') || '';
+      var baseWise = document.getElementById('c_pay_wise');
+      var baseCust = document.getElementById('c_pay_custom');
+      var rawWise = (p && p.wiseNote) || (baseWise ? baseWise.value : '') || '';
+      var rawCust = (p && p.customDetails) || (baseCust ? baseCust.value : '') || '';
 
-      var wiseEnVal = (p && p.wiseNoteEn !== undefined) ? p.wiseNoteEn : (looksSpanish(rawWise) ? '' : rawWise);
-      var wiseEsVal = (p && p.wiseNoteEs !== undefined) ? p.wiseNoteEs : (looksSpanish(rawWise) ? rawWise : '');
-      var custEnVal = (p && p.customDetailsEn !== undefined) ? p.customDetailsEn : (looksSpanish(rawCust) ? '' : rawCust);
-      var custEsVal = (p && p.customDetailsEs !== undefined) ? p.customDetailsEs : (looksSpanish(rawCust) ? rawCust : '');
+      var wiseEn = (p && p.wiseNoteEn !== undefined) ? p.wiseNoteEn : (looksSpanish(rawWise) ? '' : rawWise);
+      var wiseEs = (p && p.wiseNoteEs !== undefined) ? p.wiseNoteEs : (looksSpanish(rawWise) ? rawWise : '');
+      var custEn = (p && p.customDetailsEn !== undefined) ? p.customDetailsEn : (looksSpanish(rawCust) ? '' : rawCust);
+      var custEs = (p && p.customDetailsEs !== undefined) ? p.customDetailsEs : (looksSpanish(rawCust) ? rawCust : '');
 
-      if (baseWiseInp) {
-        var wf = baseWiseInp.closest('.field');
-        if (wf) wf.classList.add('v161-hide-legacy-input');
-      }
-      if (baseCustomInp) {
-        var cf = baseCustomInp.closest('.field');
-        if (cf) cf.classList.add('v161-hide-legacy-input');
-      }
+      if (baseWise && baseWise.closest('.field')) baseWise.closest('.field').classList.add('v161-hide-legacy-input');
+      if (baseCust && baseCust.closest('.field')) baseCust.closest('.field').classList.add('v161-hide-legacy-input');
 
       var box = document.createElement('div');
+      box.id = 'v161-pay-bi-box';
       box.className = 'v161-bi-panel';
       box.style.marginBottom = '10px';
       box.innerHTML =
-        '<div class="v161-bi-head">' +
-          '<span class="v161-bi-label">Bilingual Payment Notes (EN + ES in One Profile)</span>' +
-        '</div>' +
+        '<div class="v161-bi-head"><span class="v161-bi-label">Bilingual Payment Notes (EN + ES in One Profile)</span></div>' +
         '<div class="v161-bi-grid">' +
           '<div class="v161-lang-box">' +
             '<span class="v161-lang-tag en">ENGLISH NOTE (EN)</span>' +
-            '<textarea id="v161_pay_wise_en" placeholder="' + safeEsc(DEFAULT_WISE_EN) + '">' + safeEsc(wiseEnVal) + '</textarea>' +
-            (baseCustomInp
-              ? '<textarea id="v161_pay_cust_en" style="margin-top:6px;" placeholder="Custom Payment Instructions (EN)">' + safeEsc(custEnVal) + '</textarea>'
-              : '') +
+            '<textarea id="v161_pay_wise_en" placeholder="' + safeEsc(DEFAULT_WISE_EN) + '">' + safeEsc(wiseEn) + '</textarea>' +
+            '<textarea id="v161_pay_cust_en" style="margin-top:6px;" placeholder="Custom Payment Instructions (EN)">' + safeEsc(custEn) + '</textarea>' +
           '</div>' +
           '<div class="v161-lang-box">' +
             '<span class="v161-lang-tag es">NOTA EN ESPAÑOL (ES)</span>' +
-            '<textarea id="v161_pay_wise_es" placeholder="' + safeEsc(DEFAULT_WISE_ES) + '">' + safeEsc(wiseEsVal) + '</textarea>' +
-            (baseCustomInp
-              ? '<textarea id="v161_pay_cust_es" style="margin-top:6px;" placeholder="Instrucciones de Pago Personalizadas (ES)">' + safeEsc(custEsVal) + '</textarea>'
-              : '') +
+            '<textarea id="v161_pay_wise_es" placeholder="' + safeEsc(DEFAULT_WISE_ES) + '">' + safeEsc(wiseEs) + '</textarea>' +
+            '<textarea id="v161_pay_cust_es" style="margin-top:6px;" placeholder="Instrucciones de Pago Personalizadas (ES)">' + safeEsc(custEs) + '</textarea>' +
           '</div>' +
         '</div>' +
-        '<button type="button" class="v161-prefill-btn" onclick="RichmanV161.prefillWiseNotes()">' +
-          'Fill Standard EN + ES Wise Notes' +
-        '</button>';
+        '<button type="button" class="v161-prefill-btn" onclick="RichmanV161.prefillWiseNotes()">Fill Standard EN + ES Wise Notes</button>';
 
       var btn = body.querySelector('button.btn-primary');
       if (btn) body.insertBefore(box, btn);
       else body.appendChild(box);
 
-      function syncBasePayNotes() {
+      function syncBaseNotes() {
         var we = ((document.getElementById('v161_pay_wise_en') || {}).value || '').trim();
         var ws = ((document.getElementById('v161_pay_wise_es') || {}).value || '').trim();
-        if (baseWiseInp) baseWiseInp.value = we || ws;
+        if (baseWise) baseWise.value = we || ws;
         var ce = ((document.getElementById('v161_pay_cust_en') || {}).value || '').trim();
         var cs = ((document.getElementById('v161_pay_cust_es') || {}).value || '').trim();
-        if (baseCustomInp) baseCustomInp.value = ce || cs;
-      }
-      // Always render custom EN/ES textareas inside a toggleable wrapper so switching Profile Type to 'custom' works live
-      if (!document.getElementById('v161_pay_cust_en')) {
-        var enBox = document.getElementById('v161_pay_wise_en') && document.getElementById('v161_pay_wise_en').parentNode;
-        var esBox = document.getElementById('v161_pay_wise_es') && document.getElementById('v161_pay_wise_es').parentNode;
-        if (enBox) {
-          var ceEl = document.createElement('textarea');
-          ceEl.id = 'v161_pay_cust_en';
-          ceEl.className = 'v163-cust-slot';
-          ceEl.style.marginTop = '6px';
-          ceEl.placeholder = 'Custom Payment Instructions (EN)';
-          ceEl.value = custEnVal;
-          enBox.appendChild(ceEl);
-        }
-        if (esBox) {
-          var csEl = document.createElement('textarea');
-          csEl.id = 'v161_pay_cust_es';
-          csEl.className = 'v163-cust-slot';
-          csEl.style.marginTop = '6px';
-          csEl.placeholder = 'Instrucciones de Pago Personalizadas (ES)';
-          csEl.value = custEsVal;
-          esBox.appendChild(csEl);
-        }
+        if (baseCust) baseCust.value = ce || cs;
       }
 
-      function refreshProfileTypeVisibility() {
-        var typeSel = body.querySelector('select[id*="type"], #c_pay_type, select');
-        var curType = typeSel ? String(typeSel.value || '').toLowerCase() : (p && p.type ? String(p.type).toLowerCase() : 'ach');
-        var isCustom = (curType === 'custom');
-        var isIndian = (curType === 'indian');
-
-        // Re-hide any legacy wise/custom inputs if type switcher re-rendered them
-        var curWise = body.querySelector('#c_pay_wise, input[id*="wise"], textarea[id*="wise"]');
-        var curCust = body.querySelector('#c_pay_custom, textarea[id*="custom"]');
-        if (curWise && curWise.closest('.field')) curWise.closest('.field').classList.add('v161-hide-legacy-input');
-        if (curCust && curCust.closest('.field')) curCust.closest('.field').classList.add('v161-hide-legacy-input');
-
-        var custSlots = body.querySelectorAll('#v161_pay_cust_en, #v161_pay_cust_es');
-        custSlots.forEach(function (el) { el.style.display = isCustom ? '' : 'none'; });
-
-        var wiseSlots = body.querySelectorAll('#v161_pay_wise_en, #v161_pay_wise_es');
-        wiseSlots.forEach(function (el) { el.style.display = isIndian ? 'none' : ''; });
-
-        var prefillBtn = box.querySelector('.v161-prefill-btn');
-        if (prefillBtn) prefillBtn.style.display = (!isIndian && !isCustom) ? '' : 'none';
+      _refreshPayTypeUi = function () {
+        var typeEl = document.getElementById('c_pay_type');
+        var tp = typeEl ? String(typeEl.value || 'ach') : 'ach';
+        var isAch = tp === 'ach';
+        var isCustom = tp === 'custom';
+        var isIndian = tp === 'indian';
 
         box.style.display = isIndian ? 'none' : '';
-      }
+        ['v161_pay_wise_en', 'v161_pay_wise_es'].forEach(function (id) {
+          var el = document.getElementById(id);
+          if (el) el.style.display = isAch ? '' : 'none';
+        });
+        ['v161_pay_cust_en', 'v161_pay_cust_es'].forEach(function (id) {
+          var el = document.getElementById(id);
+          if (el) el.style.display = isCustom ? '' : 'none';
+        });
+        var prefillBtn = box.querySelector('.v161-prefill-btn');
+        if (prefillBtn) prefillBtn.style.display = isAch ? '' : 'none';
+      };
 
       ['v161_pay_wise_en', 'v161_pay_wise_es', 'v161_pay_cust_en', 'v161_pay_cust_es'].forEach(function (id) {
         var el = document.getElementById(id);
-        if (el) el.addEventListener('input', syncBasePayNotes);
+        if (el) el.addEventListener('input', syncBaseNotes);
       });
-      var typeSelEl = body.querySelector('select[id*="type"], #c_pay_type, select');
-      if (typeSelEl && !typeSelEl.__v163TypeBound) {
-        typeSelEl.__v163TypeBound = true;
-        typeSelEl.addEventListener('change', function () {
-          setTimeout(refreshProfileTypeVisibility, 20);
-        });
-      }
-      refreshProfileTypeVisibility();
-      syncBasePayNotes();
+      _refreshPayTypeUi();
+      syncBaseNotes();
     };
 
     var prevSubmitPay = V2C.submitPaymentProfile.bind(V2C);
@@ -869,26 +686,30 @@
         target.wiseNoteEn = wiseEn;
         target.wiseNoteEs = wiseEs;
         target.wiseNote = resolvePaymentNoteForLang(target, 'wiseNote', getActiveLang());
-        if (document.getElementById('v161_pay_cust_en')) {
-          target.customDetailsEn = custEn;
-          target.customDetailsEs = custEs;
-          target.customDetails = resolvePaymentNoteForLang(target, 'customDetails', getActiveLang());
-        }
+        target.customDetailsEn = custEn;
+        target.customDetailsEs = custEs;
+        target.customDetails = resolvePaymentNoteForLang(target, 'customDetails', getActiveLang());
         savePresets(data);
         syncActiveStateToLanguage(getActiveLang());
         if (typeof window.renderInvoice === 'function') window.renderInvoice();
         setTimeout(upgradeCopyControlsEverywhere, 50);
       }
     };
+
+    var prevApplyPay = V2C.applyPaymentProfile.bind(V2C);
+    V2C.applyPaymentProfile = function (profileId, silent) {
+      prevApplyPay(profileId, silent);
+      syncActiveStateToLanguage(getActiveLang());
+      if (typeof window.renderInvoice === 'function') window.renderInvoice();
+    };
   }
 
-  /* ==================== 5. UPGRADE CARDS & EN/ES COPY BUTTONS EVERYWHERE ==================== */
+  /* ==================== 4. UPGRADE CARDS & SPLIT `Copy EN` / `Copy ES` ==================== */
   function enhanceSavedItemsBilingualCards() {
     var pane = document.getElementById('v2c-pane-items');
     if (!pane) return;
     var data = loadPresets();
-    var cards = pane.querySelectorAll('.v2c-preset-card');
-    cards.forEach(function (card) {
+    pane.querySelectorAll('.v2c-preset-card').forEach(function (card) {
       var id = card.getAttribute('data-v160-id');
       var it = id ? data.items.find(function (x) { return x.id === id; }) : null;
       if (!it) return;
@@ -925,17 +746,14 @@
   }
 
   function upgradeCopyControlsEverywhere() {
-    // 1. Setup -> Payment Profile Cards: replace single Copy Details with Copy EN + Copy ES
     var payBox = document.getElementById('v2c-pay-profiles-box');
     if (payBox) {
       var data = loadPresets();
-      var cards = payBox.querySelectorAll('.v2c-preset-card');
-      cards.forEach(function (card) {
+      payBox.querySelectorAll('.v2c-preset-card').forEach(function (card) {
         var pid = card.getAttribute('data-v160-id');
         var p = pid ? data.payments.find(function (x) { return x.id === pid; }) : null;
         if (!p) return;
 
-        // Add EN+ES badge if both notes exist
         var titleEl = card.querySelector('.v2c-preset-title');
         if (titleEl && (p.wiseNoteEn || p.wiseNoteEs)) {
           var txt = (p.wiseNoteEn && p.wiseNoteEs) ? 'EN+ES' : (p.wiseNoteEs ? 'ES' : 'EN');
@@ -951,7 +769,6 @@
 
         var actions = card.querySelector('.v2c-preset-actions');
         if (!actions || actions.querySelector('.v161-copy-split')) return;
-
         var oldSingle = actions.querySelector('.v2d-copy-prof-btn');
         if (oldSingle) oldSingle.remove();
 
@@ -964,15 +781,15 @@
       });
     }
 
-    // 2. Composer Payment Method row: split Copy EN | Copy ES
     var compBox = document.getElementById('v2c-composer-presets');
     if (compBox) {
       var sel = compBox.querySelector('select');
-      var oldBtn = compBox.querySelector('.v2d-composer-copy-btn');
       if (sel && !compBox.querySelector('.v161-composer-copy-split')) {
+        var oldBtn = compBox.querySelector('.v2d-composer-copy-btn');
         if (oldBtn) oldBtn.remove();
         var wrap = sel.closest('.v2d-copy-row, .field');
         if (wrap) {
+          wrap.className = 'v2d-copy-row';
           var splitC = document.createElement('span');
           splitC.className = 'v161-copy-split v161-composer-copy-split';
           splitC.innerHTML =
@@ -983,7 +800,6 @@
       }
     }
 
-    // 3. Preview action bar: split Copy Bank EN | Copy Bank ES
     var preview = document.getElementById('screen-preview');
     if (preview) {
       var bar = preview.querySelector('.action-bar');
@@ -1017,7 +833,7 @@
     }
   }
 
-  /* ==================== INVOICE SHEET BILINGUAL RENDERING ==================== */
+  /* ==================== 5. PAGE-AWARE INVOICE SHEET WISE NOTE ==================== */
   function enhanceInvoiceSheetBilingual() {
     var sheet = document.getElementById('invoice-sheet');
     if (!sheet || !window.state) return;
@@ -1026,189 +842,144 @@
       : window.state.paymentProfileSnapshot;
     if (!activeProf) return;
 
+    var fieldKey = activeProf.type === 'custom' ? 'customDetails' : 'wiseNote';
     var splitPages = sheet.querySelectorAll('.ra-pdf-page');
     if (splitPages && splitPages.length > 0) {
-      // Update each page's Wise note strictly in that page's own language ('es' on Page 1, 'en' on Page 2)
       splitPages.forEach(function (pg) {
         var pgLang = pg.getAttribute('data-lang') || 'en';
         var payBox = pg.querySelector('.inv-pay-box');
         var wiseNode = payBox ? payBox.querySelector('.inv-wise-note') : null;
-        var resolvedWise = resolvePaymentNoteForLang(activeProf, 'wiseNote', pgLang);
-        if (wiseNode && resolvedWise) {
-          wiseNode.textContent = resolvedWise;
-        }
+        var resolved = resolvePaymentNoteForLang(activeProf, fieldKey, pgLang);
+        if (wiseNode && resolved) wiseNode.textContent = resolved;
       });
       return;
     }
 
-    var lang = getActiveLang();
     var payBox = sheet.querySelector('.inv-pay-box');
     var wiseNode = payBox ? payBox.querySelector('.inv-wise-note') : null;
-    var resolvedWise = resolvePaymentNoteForLang(activeProf, 'wiseNote', lang);
-    if (wiseNode && resolvedWise) {
-      wiseNode.textContent = resolvedWise;
-    }
+    var resolved = resolvePaymentNoteForLang(activeProf, fieldKey, getActiveLang());
+    if (wiseNode && resolved) wiseNode.textContent = resolved;
   }
 
-  /* ==================== LOAD / SWITCH INVOICE STATE REFRESH (BUG 4 FIX) ==================== */
-  var _lastLoadedInvSig = '';
-  function refreshBilingualEditorsOnInvoiceSwitch(force) {
+  /* ==================== 6. REGISTER RELOAD / INVOICE SWITCH REFRESH ==================== */
+  function refreshEditorsAfterInvoiceLoad(ev) {
     if (!window.state) return;
     var s = window.state;
-    var sig = String(s.invoiceNo || s.invNo || '') + '|' + String(s.issueDate || '') + '|' + String(s.clientName || '');
-    if (!force && sig === _lastLoadedInvSig) return;
-    _lastLoadedInvSig = sig;
     _composerItemSlotLang = Object.create(null);
 
     if (Array.isArray(s.items)) {
       s.items.forEach(ensureItemBilingualFields);
     }
 
-    // Re-seed termsEn/termsEs from loaded invoice if missing (prevents stale previous-draft text!)
-    if (s.termsEn === undefined && s.termsEs === undefined) {
-      var rawT = String(s.terms || s.paymentTerms || '').trim();
-      if (rawT) {
-        if (looksSpanish(rawT)) { s.termsEs = rawT; s.termsEn = ''; }
-        else { s.termsEn = rawT; s.termsEs = ''; }
-      } else {
-        s.termsEn = ''; s.termsEs = '';
-      }
-    }
+    // If loaded invoice had no saved notesEn/notesEs, seed from its own s.notes (never leak previous invoice!)
     if (s.notesEn === undefined && s.notesEs === undefined) {
-      var rawN = String(s.notes || s.clientNote || '').trim();
-      if (rawN) {
-        if (looksSpanish(rawN)) { s.notesEs = rawN; s.notesEn = ''; }
-        else { s.notesEn = rawN; s.notesEs = ''; }
+      var raw = String(s.notes || '').trim();
+      if (raw) {
+        if (looksSpanish(raw)) { s.notesEs = raw; s.notesEn = ''; }
+        else { s.notesEn = raw; s.notesEs = ''; }
       } else {
         s.notesEn = ''; s.notesEs = '';
       }
     }
 
     var activeL = getActiveLang();
-    _termsEditLang = (activeL === 'es') ? 'es' : 'en';
-    _notesEditLang = (activeL === 'es') ? 'es' : 'en';
-
-    var termsEl = findTermsTextarea();
-    if (termsEl) {
-      termsEl.value = String((_termsEditLang === 'es' ? s.termsEs : s.termsEn) || s.terms || '');
-      enhanceDualTextareaControl(termsEl, 'terms');
-    }
-    var notesEl = findNotesTextarea();
+    _notesEditLang = activeL === 'es' ? 'es' : 'en';
+    var notesEl = document.getElementById('f_notes');
     if (notesEl) {
       notesEl.value = String((_notesEditLang === 'es' ? s.notesEs : s.notesEn) || s.notes || '');
-      enhanceDualTextareaControl(notesEl, 'notes');
     }
-    enhanceComposerItemBoxes();
+    enhanceComposerNotesBar();
+    enhanceComposerItemRows();
   }
 
   /* ==================== INSTALL HOOKS & OBSERVERS ==================== */
-  function installBilingualHooks() {
-    // Hook invoice load/edit functions across known namespaces so opening an older invoice refreshes EN/ES slots
-    [
-      { obj: window, fn: 'loadInvoice' },
-      { obj: window, fn: 'editInvoice' },
-      { obj: window, fn: 'openInvoice' },
-      { obj: window, fn: 'loadInvoiceIntoEditor' },
-      { obj: window.RichmanV2B, fn: 'loadInvoice' },
-      { obj: window.RichmanV2B, fn: 'editInvoice' },
-      { obj: window.RichmanV2B, fn: 'openInvoiceInEditor' },
-      { obj: window.RichmanV2B, fn: 'createNewInvoice' }
-    ].forEach(function (t) {
-      if (!t.obj || typeof t.obj[t.fn] !== 'function' || t.obj[t.fn].__v163LoadWrapped) return;
-      var orig = t.obj[t.fn].bind(t.obj);
-      var wr = function () {
-        // Clear previous draft's bilingual text caches before loading new/existing invoice
-        if (window.state) {
-          delete window.state.termsEn;
-          delete window.state.termsEs;
-          delete window.state.notesEn;
-          delete window.state.notesEs;
-        }
-        var res = orig.apply(null, arguments);
-        setTimeout(function () { refreshBilingualEditorsOnInvoiceSwitch(true); }, 35);
-        return res;
-      };
-      wr.__v163LoadWrapped = true;
-      t.obj[t.fn] = wr;
-    });
-    // 1. Wrap setLang so switching EN <-> ES <-> Dual swaps all items, terms, notes & payment notes
-    if (typeof window.setLang === 'function' && !window.setLang.__v161Wrapped) {
+  function installHooks() {
+    // 1. Wrap setLang to swap items, notes & payment notes cleanly
+    if (typeof window.setLang === 'function' && !window.setLang.__v170BiWrapped) {
       var prevSetLang = window.setLang;
       var wrappedSetLang = function (l) {
         syncActiveStateToLanguage(l);
-        if (l === 'en' || l === 'es') {
-          _termsEditLang = l;
-          _notesEditLang = l;
-        }
+        if (l === 'en' || l === 'es') _notesEditLang = l;
         prevSetLang(l);
         if (typeof window.renderItemsEditor === 'function') window.renderItemsEditor();
-        var termsEl = findTermsTextarea();
-        if (termsEl) {
-          termsEl.value = String((l === 'es' ? window.state.termsEs : window.state.termsEn) || window.state.terms || '');
-          enhanceDualTextareaControl(termsEl, 'terms');
-        }
-        var notesEl = findNotesTextarea();
+        var notesEl = document.getElementById('f_notes');
         if (notesEl) {
           notesEl.value = String((l === 'es' ? window.state.notesEs : window.state.notesEn) || window.state.notes || '');
-          enhanceDualTextareaControl(notesEl, 'notes');
         }
+        enhanceComposerNotesBar();
         enhanceInvoiceSheetBilingual();
       };
-      wrappedSetLang.__v161Wrapped = true;
+      wrappedSetLang.__v170BiWrapped = true;
       window.setLang = wrappedSetLang;
     }
 
     // 2. Wrap renderItemsEditor
-    if (typeof window.renderItemsEditor === 'function' && !window.renderItemsEditor.__v161Wrapped) {
+    if (typeof window.renderItemsEditor === 'function' && !window.renderItemsEditor.__v170BiWrapped) {
       var prevItems = window.renderItemsEditor;
       var wrappedItems = function () {
         prevItems();
-        refreshBilingualEditorsOnInvoiceSwitch(false);
-        enhanceComposerItemBoxes();
+        enhanceComposerItemRows();
       };
-      wrappedItems.__v161Wrapped = true;
+      wrappedItems.__v170BiWrapped = true;
       window.renderItemsEditor = wrappedItems;
     }
 
     // 3. Wrap renderInvoice
-    if (typeof window.renderInvoice === 'function' && !window.renderInvoice.__v161Wrapped) {
+    if (typeof window.renderInvoice === 'function' && !window.renderInvoice.__v170BiWrapped) {
       var prevRender = window.renderInvoice;
       var wrappedRender = function () {
         prevRender();
         enhanceInvoiceSheetBilingual();
       };
-      wrappedRender.__v161Wrapped = true;
+      wrappedRender.__v170BiWrapped = true;
       window.renderInvoice = wrappedRender;
     }
 
-    // 4. Observe Setup cards & Composer controls
+    // 4. Listen to ra:invoice-loaded (dispatched by Phase 1 phase2-ledgers.js on Register edit / New invoice)
+    window.addEventListener('ra:invoice-loaded', function (ev) {
+      setTimeout(function () { refreshEditorsAfterInvoiceLoad(ev); }, 20);
+    });
+
+    // Clear stale notesEn/notesEs right before openInvoiceFromRegister merges payloadJson
+    if (window.RichmanP2 && typeof window.RichmanP2.openInvoiceFromRegister === 'function' && !window.RichmanP2.openInvoiceFromRegister.__v170BiWrapped) {
+      var prevOpenReg = window.RichmanP2.openInvoiceFromRegister.bind(window.RichmanP2);
+      var wrOpenReg = function () {
+        if (window.state) {
+          delete window.state.notesEn;
+          delete window.state.notesEs;
+        }
+        return prevOpenReg.apply(null, arguments);
+      };
+      wrOpenReg.__v170BiWrapped = true;
+      window.RichmanP2.openInvoiceFromRegister = wrOpenReg;
+    }
+
+    // 5. Observe Setup & Composer preset containers
     var itemsPane = document.getElementById('v2c-pane-items');
     if (itemsPane && typeof MutationObserver !== 'undefined') {
-      new MutationObserver(function () {
-        setTimeout(enhanceSavedItemsBilingualCards, 40);
-      }).observe(itemsPane, { childList: true });
+      new MutationObserver(function () { setTimeout(enhanceSavedItemsBilingualCards, 40); }).observe(itemsPane, { childList: true });
     }
     var payBox = document.getElementById('v2c-pay-profiles-box');
     if (payBox && typeof MutationObserver !== 'undefined') {
-      new MutationObserver(function () {
-        setTimeout(upgradeCopyControlsEverywhere, 40);
-      }).observe(payBox, { childList: true });
+      new MutationObserver(function () { setTimeout(upgradeCopyControlsEverywhere, 40); }).observe(payBox, { childList: true });
     }
     var compBox = document.getElementById('v2c-composer-presets');
     if (compBox && typeof MutationObserver !== 'undefined') {
-      new MutationObserver(function () {
-        setTimeout(upgradeCopyControlsEverywhere, 40);
-      }).observe(compBox, { childList: true });
+      new MutationObserver(function () { setTimeout(upgradeCopyControlsEverywhere, 40); }).observe(compBox, { childList: true });
     }
   }
 
-  /* ==================== PUBLIC API (ALSO USED BY PHASE 3 2-PAGE PDF) ==================== */
+  /* ==================== PUBLIC API ==================== */
   window.RichmanV161 = {
     resolveItemForLang: resolveItemForLang,
-    resolveTermsForLang: resolveTermsForLang,
     resolveNotesForLang: resolveNotesForLang,
     resolvePaymentNoteForLang: resolvePaymentNoteForLang,
     syncActiveStateToLanguage: syncActiveStateToLanguage,
+    refreshAllPresetsUI: function () {
+      migratePresetsToBilingualOnce();
+      enhanceSavedItemsBilingualCards();
+      upgradeCopyControlsEverywhere();
+    },
     setItemEditMode: function (idx, mode) {
       _composerItemSlotLang[idx] = mode;
       if (typeof window.renderItemsEditor === 'function') window.renderItemsEditor();
@@ -1221,11 +992,10 @@
       var resolved = resolveItemForLang(item, getActiveLang());
       item.title = resolved.title;
       item.desc = resolved.desc;
-      if (item.description !== undefined) item.description = resolved.desc;
       if (typeof window.persistState === 'function') window.persistState();
       if (typeof window.renderInvoice === 'function') window.renderInvoice();
     },
-    switchFieldLang: switchFieldLang,
+    switchNotesLang: switchNotesLang,
     prefillWiseNotes: function () {
       var enEl = document.getElementById('v161_pay_wise_en');
       var esEl = document.getElementById('v161_pay_wise_es');
@@ -1247,19 +1017,20 @@
     }
   };
 
-  /* ==================== BOOT ==================== */
+  /* ==================== BOOT (STRICTLY AFTER PHASE D & PHASE F) ==================== */
   function boot(tries) {
-    if (window.__RA_V160_D_READY__ && window.RichmanV2C && document.getElementById('v2c-composer-presets')) {
+    if (window.__RA_V170_D_READY__ && window.__RA_V170_F_READY__ && window.RichmanV2C && document.getElementById('v2c-composer-presets')) {
       migratePresetsToBilingualOnce();
-      patchPresetModalsForBilingual();
-      installBilingualHooks();
+      patchPresetModals();
+      installHooks();
       syncActiveStateToLanguage(getActiveLang());
-      refreshBilingualEditorsOnInvoiceSwitch(true);
+      refreshEditorsAfterInvoiceLoad();
       enhanceSavedItemsBilingualCards();
       upgradeCopyControlsEverywhere();
       enhanceInvoiceSheetBilingual();
       window.__RA_V161_G_READY__ = true;
-    } else if (tries < 120) {
+      window.__RA_V170_G_READY__ = true;
+    } else if (tries < 130) {
       setTimeout(function () { boot(tries + 1); }, 100);
     }
   }

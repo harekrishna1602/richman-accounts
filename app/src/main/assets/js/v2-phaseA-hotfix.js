@@ -287,15 +287,26 @@
       toast('New invoice voucher: ' + nxt.voucher);
     };
 
+    function localTodayIso() {
+      var d = new Date();
+      var y = d.getFullYear();
+      var m = String(d.getMonth() + 1).padStart(2, '0');
+      var day = String(d.getDate()).padStart(2, '0');
+      return y + '-' + m + '-' + day;
+    }
+
     P2.newBlankInvoice = function () {
       currentEditingInvoiceId = null;
       var nxt = nextFreeVoucher(window.state.voucher);
       window.state.voucherSeq = nxt.seq;
       window.state.voucher = nxt.voucher;
       window.state.paid = 0;
-      window.state.date = new Date().toISOString().slice(0, 10);
+      window.state.date = localTodayIso();
       if (typeof window.hydrateForm === 'function') window.hydrateForm();
       if (typeof window.persistState === 'function') window.persistState();
+      try {
+        window.dispatchEvent(new CustomEvent('ra:invoice-loaded', { detail: { isNew: true, voucher: nxt.voucher } }));
+      } catch (e) {}
       toast('Ready for new invoice ' + nxt.voucher);
     };
 
@@ -594,12 +605,25 @@
   function buildStandalonePdfHtml(innerHtml, isItr) {
     var styles = Array.prototype.map.call(document.querySelectorAll('style'), function (s) { return s.textContent; }).join('\n');
     var accent = (window.state && window.state.accent) || '#111111';
+    var isSplit = !isItr && String(innerHtml || '').indexOf('ra-pdf-page') >= 0;
+    var sheetRule = isSplit
+      ? '#invoice-sheet,#invoice-sheet.ra-split-dual{width:794px !important;min-height:1123px !important;box-shadow:none !important;border:none !important;margin:0 !important;padding:0 !important;background:#ffffff !important;}' +
+        '.ra-pdf-page{width:794px !important;min-height:1123px !important;box-sizing:border-box !important;background:#ffffff !important;margin:0 !important;border:none !important;box-shadow:none !important;padding:38px 42px 32px 42px !important;overflow:visible !important;}' +
+        '.ra-page-gap-label,.v162-split-pill{display:none !important;}' +
+        '.ra-page-banner{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 10px;border-radius:6px;margin-bottom:14px;font-size:9.5px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;}' +
+        '.ra-page-banner-es{background:#f4f4f5;color:#3f3f46;border:1px solid #e4e4e7;}' +
+        '.ra-page-banner-en{background:#eff6ff;color:#1e3a8a;border:1px solid #bfdbfe;}'
+      : '#invoice-sheet{width:794px !important;min-height:1123px !important;box-shadow:none !important;margin:0 !important;padding:56px 52px 44px 52px !important;}';
     return '<!DOCTYPE html><html><head><meta charset="UTF-8" />' +
       '<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600&family=Dancing+Script:wght@600&family=Great+Vibes&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />' +
       '<style>' + styles +
       ':root{--accent:' + accent + ';}' +
       'html,body{margin:0;padding:0;background:#ffffff;width:794px;}' +
-      '#invoice-sheet{width:794px !important;min-height:1123px !important;box-shadow:none !important;margin:0 !important;padding:56px 52px 44px 52px !important;}' +
+      sheetRule +
+      '.v2d-item-sac-tag{display:inline-block;font-size:9.5px;font-weight:600;color:#71717a;letter-spacing:0.03em;margin-top:2px;}' +
+      '.inv-brand-footer{display:block !important;visibility:visible !important;opacity:1 !important;}' +
+      '.v2d-footer-prefix{color:#71717a;font-weight:500;}' +
+      '.v2d-footer-link{color:#1d4ed8 !important;font-weight:700 !important;text-decoration:underline !important;text-underline-offset:2px;}' +
       '.p3-pt-table{width:100%;border-collapse:collapse;margin-top:10px;font-size:11px;}' +
       '.p3-pt-table th{text-align:left;border-bottom:1.5px solid #111;padding:6px 4px;font-size:10px;text-transform:uppercase;color:#52525b;}' +
       '.p3-pt-table td{border-bottom:0.5px solid #e4e4e7;padding:6px 4px;}' +
@@ -607,7 +631,7 @@
       '</style></head><body>' +
       (isItr
         ? '<div style="width:794px;padding:48px 46px;box-sizing:border-box;background:#fff;color:#111;font-family:Inter,-apple-system,sans-serif;">' + innerHtml + '</div>'
-        : '<div id="invoice-sheet">' + innerHtml + '</div>') +
+        : '<div id="invoice-sheet"' + (isSplit ? ' class="ra-split-dual"' : '') + '>' + innerHtml + '</div>') +
       '</body></html>';
   }
 
@@ -709,10 +733,7 @@
     if (typeof origRender === 'function' && !origRender.__v2aWrapped) {
       var wrappedRender = function () {
         origRender();
-        var foot = document.querySelector('#invoice-sheet .inv-brand-footer');
-        if (foot) {
-          foot.innerHTML = 'Richman Accounts by Studio Mogli';
-        }
+        /* Clickable Studio Mogli footer managed by v2-phaseD-patch.js */
         if (document.getElementById('screen-preview').classList.contains('active')) {
           setTimeout(function () { applyZoom(previewZoom); }, 20);
         }
@@ -737,9 +758,12 @@
       }
     };
 
-    // Override exportVectorPdf -> Direct Download to Downloads/Richman Accounts + Auto-Upload to Drive
+    // Override exportVectorPdf -> Chronological Guard + Direct Download + Local Register Save + Drive Backup
     window.exportVectorPdf = function () {
       return runLocked('downloadPdf', async function () {
+        if (window.RichmanV160 && typeof window.RichmanV160.validateBeforeSave === 'function') {
+          if (!window.RichmanV160.validateBeforeSave()) return;
+        }
         if (typeof window.renderInvoice === 'function') window.renderInvoice();
         var sheet = document.getElementById('invoice-sheet');
         if (!sheet) return;
@@ -771,12 +795,19 @@
             }
             toast('Saved to ' + (res.savedPath || 'Downloads/Richman Accounts'));
 
-            // Auto-save invoice to Register + upload PDF into Drive FY/Invoices if Cloud connected
-            if (window.RichmanDB && window.RichmanDB.getConfig().scriptUrl && res.base64) {
+            // Always auto-save invoice to local Register (offline or online), then back up PDF to Drive if connected
+            var savedInvRec = null;
+            if (window.RichmanP2 && typeof window.RichmanP2.saveCurrentInvoice === 'function') {
               try {
-                var invRec = await window.RichmanP2.saveCurrentInvoice();
+                savedInvRec = await window.RichmanP2.saveCurrentInvoice();
+              } catch (saveErr) {
+                console.warn('Register auto-save skipped:', saveErr);
+              }
+            }
+            if (window.RichmanDB && window.RichmanDB.getConfig().scriptUrl && navigator.onLine && res.base64) {
+              try {
                 var upRes = await window.RichmanDB.uploadInvoicePdf(
-                  invRec ? invRec.invoiceId : currentEditingInvoiceId,
+                  savedInvRec ? savedInvRec.invoiceId : currentEditingInvoiceId,
                   window.state.voucher,
                   window.state.date,
                   res.base64,
@@ -809,8 +840,18 @@
         }
         // Populate hidden print sheet via original prep, intercept native print
         var origPrint = window.RichmanNative.exportPdf;
-        window.RichmanNative.exportPdf = function () {};
-        try { origItrPdf(); } finally { window.RichmanNative.exportPdf = origPrint; }
+        var patchedPrint = false;
+        try {
+          window.RichmanNative.exportPdf = function () {};
+          patchedPrint = true;
+        } catch (e) {}
+        try {
+          origItrPdf();
+        } finally {
+          if (patchedPrint) {
+            try { window.RichmanNative.exportPdf = origPrint; } catch (e) {}
+          }
+        }
         document.body.classList.remove('p3-printing-itr');
 
         var el = document.getElementById('p3-itr-print-sheet');
@@ -849,6 +890,7 @@
   window.RichmanV2A = {
     zoomStep: function (delta) { applyZoom(previewZoom + delta); },
     fitZoom: function () { applyFitZoom(); },
+    refreshZoom: function () { applyZoom(previewZoom); },
     openLastPdf: function () {
       if (lastSavedPdfUri && window.RichmanNative && window.RichmanNative.openPdfUri) {
         window.RichmanNative.openPdfUri(lastSavedPdfUri);

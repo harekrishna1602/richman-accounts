@@ -1,18 +1,18 @@
 /**
- * Richman Accounts — V1.6.2 Phase 3: 2-Page Split Bilingual PDF Engine
+ * Richman Accounts — V1.7.2 Phase 3 Rewired 2-Page Split Bilingual PDF Engine
  *
- * Replaces the cramped 1-page mixed bilingual layout (when lang === 'dual') with a
- * clean, studio-grade 2-Page PDF:
- *   - Page 1 (.ra-pdf-page.ra-page-es): 100% pure Español with "PÁGINA 1 DE 2 · FACTURA ORIGINAL"
- *   - Page 2 (.ra-pdf-page.ra-page-en): 100% pure English with
- *     "ENGLISH REFERENCE COPY — SAME INVOICE (SM/26-27/101) · PAGE 2 OF 2"
- *
- * Pure single-language EN and ES stay crisp 1-page invoices untouched.
- * Paired with MainActivity.kt v1.6.2 per-container A4 rendering so Page 1 & Page 2
- * never clip across page breaks and both Studio Mogli footers are independently clickable.
+ * Rewired directly against real repo DOM & APIs:
+ * - Waits strictly for Phase G readiness (__RA_V170_G_READY__ || __RA_V161_G_READY__) so
+ *   renderInvoice wraps cleanly LAST: Base -> A -> B -> C -> D -> G -> H.
+ * - Renames `#lang-dual` and `.v2b-lang-btn[data-lang="dual"]` to `2-Page` (tooltip: Page 1 ES · Page 2 EN).
+ * - Uses real `window.state.voucher` in Page 1 (Español) and Page 2 (English Reference Copy) banners.
+ * - Places Preview info banner cleanly OUTSIDE `#v2a-zoom-sizer` (right above `#v2a-zoom-bar`)
+ *   and calls `RichmanV2A.refreshZoom()` so `#v2a-zoom-sizer` expands to show both pages smoothly.
+ * - Pure `EN` and `ES` stay crisp 1-page invoices untouched.
  */
 (function () {
-  if (window.__RA_V162_H__) return;
+  if (window.__RA_V172_H__) return;
+  window.__RA_V172_H__ = true;
   window.__RA_V162_H__ = true;
 
   var css = document.createElement('link');
@@ -20,13 +20,12 @@
   css.href = 'css/v2-phaseH.css';
   document.head.appendChild(css);
 
-  // Also inject inline <style> so standalone HTML snapshots sent to PDF WebView always keep split styles
   if (!document.getElementById('ra-v162-inline-pdf-css')) {
     var st = document.createElement('style');
     st.id = 'ra-v162-inline-pdf-css';
     st.textContent =
       '#invoice-sheet.ra-split-dual,#invoice-sheet:has(.ra-pdf-page){padding:0!important;background:transparent!important;box-shadow:none!important;border:none!important;}' +
-      '.ra-pdf-page{width:794px;min-height:1123px;box-sizing:border-box;background:#ffffff;position:relative;padding:34px 38px 28px 38px;margin:0 auto;}' +
+      '.ra-pdf-page{width:794px;min-height:1123px;box-sizing:border-box;background:#ffffff;position:relative;padding:38px 42px 32px 42px;margin:0 auto;overflow:visible;}' +
       '.ra-page-banner{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 10px;border-radius:6px;margin-bottom:14px;font-size:9.5px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;}' +
       '.ra-page-banner-es{background:#f4f4f5;color:#3f3f46;border:1px solid #e4e4e7;}' +
       '.ra-page-banner-en{background:#eff6ff;color:#1e3a8a;border:1px solid #bfdbfe;}' +
@@ -41,17 +40,19 @@
       : String(v || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
-  function updateDualLangButtonLabel() {
-    var btns = document.querySelectorAll('button, .lang-btn, .seg-btn');
-    btns.forEach(function (b) {
-      var oc = String(b.getAttribute('onclick') || '');
-      var dl = String(b.getAttribute('data-lang') || '');
-      if (dl === 'dual' || /setLang\(\s*['"]dual['"]\s*\)/.test(oc)) {
-        if (!b.getAttribute('data-v162-renamed')) {
-          b.setAttribute('data-v162-renamed', '1');
-          b.textContent = '2-Page (ES+EN)';
-          b.title = 'Page 1: Español · Page 2: English Reference Copy';
-        }
+  function updateDualLangButtonLabels() {
+    var tip = '2-Page Split PDF: Page 1 Español · Page 2 English Reference Copy';
+    var topBtn = document.getElementById('lang-dual');
+    if (topBtn && !topBtn.getAttribute('data-v172-renamed')) {
+      topBtn.setAttribute('data-v172-renamed', '1');
+      topBtn.textContent = '2-Page';
+      topBtn.title = tip;
+    }
+    document.querySelectorAll('.v2b-lang-btn[data-lang="dual"], button[onclick*="setLang(\'dual\')"], button[onclick*="setLang(\\"dual\\")"]').forEach(function (b) {
+      if (!b.getAttribute('data-v172-renamed')) {
+        b.setAttribute('data-v172-renamed', '1');
+        b.textContent = '2-Page';
+        b.title = tip;
       }
     });
   }
@@ -68,18 +69,18 @@
       existing = document.createElement('div');
       existing.id = 'v162-preview-split-pill';
       existing.className = 'v162-split-pill';
-      var sheetWrap = document.getElementById('invoice-sheet');
-      var anchor = sheetWrap ? sheetWrap.parentNode : preview;
-      if (anchor && sheetWrap) {
-        anchor.insertBefore(existing, sheetWrap);
+      // Place cleanly OUTSIDE #v2a-zoom-sizer (right above #v2a-zoom-bar or #v2a-zoom-stage)
+      var anchor = document.getElementById('v2a-zoom-bar') || document.getElementById('v2a-zoom-stage') || preview.firstChild;
+      if (anchor && anchor.parentNode === preview) {
+        preview.insertBefore(existing, anchor);
       } else {
-        preview.insertBefore(existing, preview.firstChild);
+        preview.appendChild(existing);
       }
     }
-    var invNo = (window.state && (window.state.invoiceNo || window.state.invNo)) || '';
+    var voucherNo = (window.state && (window.state.voucher || window.state.invoiceNo)) || '';
     existing.innerHTML =
       '<div>2-Page Split Bilingual Mode Active' +
-        '<small>Page 1: Español (Original) · Page 2: English Reference Copy (' + safeEsc(invNo || 'Same Invoice') + ')</small>' +
+        '<small>Page 1: Español (Original) · Page 2: English Reference Copy (' + safeEsc(voucherNo || 'Same Invoice') + ')</small>' +
       '</div>' +
       '<span>2 Pages</span>';
   }
@@ -88,12 +89,12 @@
     var s = window.state || {};
     return {
       lang: s.lang,
-      terms: s.terms,
       notes: s.notes,
+      wise: s.wise,
       paymentProfileSnapshot: s.paymentProfileSnapshot ? Object.assign({}, s.paymentProfileSnapshot) : null,
       items: Array.isArray(s.items)
         ? s.items.map(function (it) {
-            return { title: it.title, desc: it.desc, description: it.description };
+            return { title: it.title, desc: it.desc };
           })
         : []
     };
@@ -103,39 +104,38 @@
     if (!window.state || !snap) return;
     var s = window.state;
     s.lang = snap.lang;
-    s.terms = snap.terms;
     s.notes = snap.notes;
+    s.wise = snap.wise;
     if (snap.paymentProfileSnapshot) s.paymentProfileSnapshot = snap.paymentProfileSnapshot;
     if (Array.isArray(s.items) && Array.isArray(snap.items)) {
       s.items.forEach(function (it, idx) {
         if (!snap.items[idx]) return;
         it.title = snap.items[idx].title;
-        if (snap.items[idx].desc !== undefined) it.desc = snap.items[idx].desc;
-        if (snap.items[idx].description !== undefined) it.description = snap.items[idx].description;
+        it.desc = snap.items[idx].desc;
       });
     }
   }
 
-  function buildPageBannerHtml(lang, invNo) {
-    var safeInv = safeEsc(invNo || '');
+  function buildPageBannerHtml(lang, voucherNo) {
+    var safeV = safeEsc(voucherNo || '');
     if (lang === 'es') {
       return (
         '<div class="ra-page-banner ra-page-banner-es">' +
-          '<span>FACTURA ORIGINAL — ESPAÑOL' + (safeInv ? (' · ' + safeInv) : '') + '</span>' +
+          '<span>FACTURA ORIGINAL — ESPAÑOL' + (safeV ? (' · ' + safeV) : '') + '</span>' +
           '<span class="ra-page-banner-tag">PÁGINA 1 DE 2</span>' +
         '</div>'
       );
     }
     return (
       '<div class="ra-page-banner ra-page-banner-en">' +
-        '<span>ENGLISH REFERENCE COPY — SAME INVOICE' + (safeInv ? (' (' + safeInv + ')') : '') + '</span>' +
+        '<span>ENGLISH REFERENCE COPY — SAME INVOICE' + (safeV ? (' (' + safeV + ')') : '') + '</span>' +
         '<span class="ra-page-banner-tag">PAGE 2 OF 2</span>' +
       '</div>'
     );
   }
 
   function installSplitPdfWrapper() {
-    if (typeof window.renderInvoice !== 'function' || window.renderInvoice.__v162SplitWrapped) return;
+    if (typeof window.renderInvoice !== 'function' || window.renderInvoice.__v172SplitWrapped) return;
     var innerRender = window.renderInvoice;
     var isBuildingSplit = false;
 
@@ -146,17 +146,24 @@
           sheet.classList.remove('ra-split-dual');
         }
         updatePreviewSplitBanner(false);
-        return innerRender.apply(this, arguments);
+        var r = innerRender.apply(this, arguments);
+        if (window.RichmanV2A && typeof window.RichmanV2A.refreshZoom === 'function') {
+          var prevEl = document.getElementById('screen-preview');
+          if (prevEl && prevEl.classList.contains('active')) {
+            setTimeout(function () { window.RichmanV2A.refreshZoom(); }, 25);
+          }
+        }
+        return r;
       }
 
       isBuildingSplit = true;
       var snap = snapshotDynamicFields();
-      var invNo = String(window.state.invoiceNo || window.state.invNo || '').trim();
+      var voucherNo = String(window.state.voucher || window.state.invoiceNo || '').trim();
       var esHtml = '';
       var enHtml = '';
 
       try {
-        // 1. Render pure Page 1: Español
+        // 1. Render pure Page 1: Español (through full base + A + B + C + D + G pipeline)
         window.state.lang = 'es';
         if (window.RichmanV161 && typeof window.RichmanV161.syncActiveStateToLanguage === 'function') {
           window.RichmanV161.syncActiveStateToLanguage('es', { skipPersist: true, skipDom: true });
@@ -181,38 +188,44 @@
       sheet.classList.add('ra-split-dual');
       sheet.innerHTML =
         '<div class="ra-pdf-page ra-page-es" data-page="1" data-lang="es">' +
-          buildPageBannerHtml('es', invNo) +
+          buildPageBannerHtml('es', voucherNo) +
           esHtml +
         '</div>' +
         '<div class="ra-page-gap-label">Page 1: Español ↑ &nbsp;·&nbsp; Page 2: English Reference Copy ↓</div>' +
         '<div class="ra-pdf-page ra-page-en" data-page="2" data-lang="en">' +
-          buildPageBannerHtml('en', invNo) +
+          buildPageBannerHtml('en', voucherNo) +
           enHtml +
         '</div>';
 
       updatePreviewSplitBanner(true);
+
+      // Refresh Preview zoom sizer height immediately so both pages scroll smoothly
+      if (window.RichmanV2A && typeof window.RichmanV2A.refreshZoom === 'function') {
+        setTimeout(function () { window.RichmanV2A.refreshZoom(); }, 30);
+      }
     };
 
-    wrappedRender.__v162SplitWrapped = true;
+    wrappedRender.__v172SplitWrapped = true;
     window.renderInvoice = wrappedRender;
   }
 
   window.RichmanV162 = {
     refreshSplitView: function () {
-      updateDualLangButtonLabel();
+      updateDualLangButtonLabels();
       if (typeof window.renderInvoice === 'function') window.renderInvoice();
     }
   };
 
   function boot(tries) {
-    if (window.__RA_V161_G_READY__ && typeof window.renderInvoice === 'function') {
+    if ((window.__RA_V170_G_READY__ || window.__RA_V161_G_READY__) && typeof window.renderInvoice === 'function') {
       installSplitPdfWrapper();
-      updateDualLangButtonLabel();
+      updateDualLangButtonLabels();
       window.__RA_V162_H_READY__ = true;
+      window.__RA_V172_H_READY__ = true;
       if (window.state && window.state.lang === 'dual') {
         window.renderInvoice();
       }
-    } else if (tries < 140) {
+    } else if (tries < 150) {
       setTimeout(function () { boot(tries + 1); }, 100);
     }
   }

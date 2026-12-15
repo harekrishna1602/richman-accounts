@@ -1,5 +1,6 @@
 /**
- * Richman Accounts — Phase 3 DIY Indian ITR Dashboard, GST ₹20L Meter & e-FIRA Alerts
+ * Richman Accounts — Phase 3 Unified Indian ITR Dashboard (v1.7.0 — Cash Basis, Gross/Fees/Net,
+ * Domestic INR N/A, Cross-FY Alert, PAN-Wide ₹20L Meter, Native 21-Col Audit CSV & DIY Playbook)
  */
 (function () {
   var DB = window.RichmanDB;
@@ -14,28 +15,37 @@
   ];
 
   var DEFAULT_CHECKLIST = [
-    { id: 'c_bank', text: 'Reconcile total FY INR credited below with your Indian bank statement (Apr 1 – Mar 31).' },
-    { id: 'c_fira', text: 'Verify every foreign payout has its e-FIRA / FIRC PDF uploaded to your Drive FY/e-FIRA folder.' },
-    { id: 'c_ais', text: 'Download AIS & Form 26AS from incometax.gov.in to confirm no unexpected TDS or mismatch.' },
-    { id: 'c_regime', text: 'Confirm ITR form & presumptive rule (e.g., ITR-4 under Sec 44ADA / 44AD) on the Income Tax portal.' },
-    { id: 'c_gst', text: 'Check cumulative FY turnover against the GST threshold (₹20L standard / ₹10L special-category states) & LUT if registered.' }
+    { id: 'c_bank', text: 'Reconcile Net Bank INR credited below with your dedicated Indian bank statement (Apr 1 – Mar 31).' },
+    { id: 'c_fira', text: 'Verify every foreign payout has its e-FIRA / FIRC PDF + Bank UTR archived in your Drive FY/e-FIRA folder.' },
+    { id: 'c_ais', text: 'Download AIS, TIS & Form 26AS from incometax.gov.in to confirm bank interest and any domestic TDS.' },
+    { id: 'c_regime', text: 'File ITR-4 (Sugam) under Sec 44ADA on incometax.gov.in (annexure-less — do not upload e-FIRA PDFs).' },
+    { id: 'c_gst', text: 'Track cumulative PAN-wide turnover (including outside receipts) against ₹20L GST + free annual LUT.' }
   ];
 
   function loadPrefs() {
     try {
+      var parsed = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}') || {};
       return Object.assign({
         selectedFy: DB.computeFY(),
         gstLimitInr: 2000000,
-        scheme: '44ADA', // 44ADA (50%) or 44AD (6% digital)
-        checklist: {}
-      }, JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'));
+        scheme: '44ADA',
+        checklist: {},
+        outsidePanByFy: {}
+      }, parsed);
     } catch (e) {
-      return { selectedFy: DB.computeFY(), gstLimitInr: 2000000, scheme: '44ADA', checklist: {} };
+      return { selectedFy: DB.computeFY(), gstLimitInr: 2000000, scheme: '44ADA', checklist: {}, outsidePanByFy: {} };
     }
   }
 
   function savePrefs(p) {
-    try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch (e) {}
+    try {
+      p.updatedAt = Date.now();
+      localStorage.setItem(PREFS_KEY, JSON.stringify(p));
+      if (window.RichmanTeam && typeof window.RichmanTeam.pushBrandForTeam === 'function' && DB.getConfig().scriptUrl && navigator.onLine) {
+        clearTimeout(savePrefs._t);
+        savePrefs._t = setTimeout(function () { window.RichmanTeam.pushBrandForTeam(true); }, 1200);
+      }
+    } catch (e) {}
   }
 
   function safeEsc(v) {
@@ -46,6 +56,10 @@
 
   function fmtInr(v) {
     return '₹' + Number(v || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function fmtInrWhole(v) {
+    return '₹' + Math.round(Number(v || 0)).toLocaleString('en-IN');
   }
 
   function fmtInrShort(v) {
@@ -60,21 +74,89 @@
     else alert(msg);
   }
 
+  function isDomestic(p) {
+    return DB.isDomesticInr ? DB.isDomesticInr(p) : (String((p && p.currency) || '').toUpperCase() === 'INR');
+  }
+
+  function isPendingFira(p) {
+    return DB.isEfiraPending ? DB.isEfiraPending(p) : (!isDomestic(p) && p.efiraStatus !== 'Attached');
+  }
+
+  function parseMonth(dateStr) {
+    var m = String(dateStr || '').trim().match(/^\d{4}-(\d{2})/);
+    if (m) return parseInt(m[1], 10);
+    var d = dateStr ? new Date(dateStr) : null;
+    return (d && !isNaN(d.getTime())) ? (d.getMonth() + 1) : 0;
+  }
+
+  function computePayBreakdown(p) {
+    var dom = isDomestic(p);
+    var grossF = Number(p.amountForeign || 0) || 0;
+    var feeF = Number(p.gatewayFeeForeign || 0) || 0;
+    var netF = Math.max(0, grossF - feeF);
+    var netInr = Number(p.inrCredited || 0) || 0;
+    if (dom) {
+      var dGross = grossF > 0 ? grossF : (netInr + feeF);
+      var dFee = feeF > 0 ? feeF : Math.max(0, dGross - netInr);
+      return {
+        isDomestic: true,
+        grossForeign: dGross,
+        feeForeign: dFee,
+        netForeign: netInr,
+        fxRate: 1,
+        grossInr: netInr + dFee,
+        feeInr: dFee,
+        netInr: netInr
+      };
+    }
+    var fx = (netF > 0 && netInr > 0) ? (netInr / netF) : ((grossF > 0 && netInr > 0) ? (netInr / grossF) : 0);
+    var feeInr = (feeF > 0 && fx > 0) ? (feeF * fx) : 0;
+    return {
+      isDomestic: false,
+      grossForeign: grossF,
+      feeForeign: feeF,
+      netForeign: netF,
+      fxRate: fx,
+      grossInr: netInr + feeInr,
+      feeInr: feeInr,
+      netInr: netInr
+    };
+  }
+
   function getAllFYs() {
     var set = {};
     set[DB.computeFY()] = true;
-    DB.getPayments().forEach(function (p) { if (p.fy) set[p.fy] = true; });
-    DB.getExpenses().forEach(function (e) { if (e.fy) set[e.fy] = true; });
-    DB.getInvoices().forEach(function (i) { if (i.fy) set[i.fy] = true; });
+    DB.getPayments().forEach(function (p) {
+      var fy = p.fy || DB.computeFY(p.paymentDate);
+      if (fy) set[fy] = true;
+    });
+    DB.getExpenses().forEach(function (e) {
+      var fy = e.fy || DB.computeFY(e.date);
+      if (fy) set[fy] = true;
+    });
+    DB.getInvoices().forEach(function (i) {
+      var fy = i.fy || DB.computeFY(i.issueDate);
+      if (fy) set[fy] = true;
+    });
     return Object.keys(set).sort().reverse();
   }
 
   function computeFyMetrics(fy) {
+    var allInvoices = DB.getInvoices();
+    var invById = {};
+    var invByVoucher = {};
+    allInvoices.forEach(function (inv) {
+      if (inv.invoiceId) invById[inv.invoiceId] = inv;
+      if (inv.voucherNo) invByVoucher[inv.voucherNo] = inv;
+    });
+
     var payments = DB.getPayments().filter(function (p) { return (p.fy || DB.computeFY(p.paymentDate)) === fy; });
     var expenses = DB.getExpenses().filter(function (e) { return (e.fy || DB.computeFY(e.date)) === fy; });
-    var invoices = DB.getInvoices().filter(function (i) { return (i.fy || DB.computeFY(i.issueDate)) === fy && i.status !== 'Void'; });
+    var invoices = allInvoices.filter(function (i) { return (i.fy || DB.computeFY(i.issueDate)) === fy && i.status !== 'Void'; });
 
-    var totalInr = 0;
+    var totalNetInr = 0;
+    var totalGrossInr = 0;
+    var totalFeesInr = 0;
     var totalExpenses = 0;
     var byCurrency = {};
     var byGateway = {};
@@ -82,28 +164,49 @@
     MONTHS_FY.forEach(function (x) { monthly[x.m] = 0; });
 
     var pendingFiras = [];
-    payments.forEach(function (p) {
-      var inr = Number(p.inrCredited || 0);
-      totalInr += inr;
+    var attachedFiras = 0;
+    var domesticCount = 0;
+    var crossFyList = [];
 
-      var cur = p.currency || 'USD';
+    payments.forEach(function (p) {
+      var fin = computePayBreakdown(p);
+      totalNetInr += fin.netInr;
+      totalGrossInr += fin.grossInr;
+      totalFeesInr += fin.feeInr;
+
+      var cur = String(p.currency || (fin.isDomestic ? 'INR' : 'USD')).toUpperCase();
       if (!byCurrency[cur]) byCurrency[cur] = { gross: 0, fee: 0, inr: 0, count: 0 };
-      byCurrency[cur].gross += Number(p.amountForeign || 0);
-      byCurrency[cur].fee += Number(p.gatewayFeeForeign || 0);
-      byCurrency[cur].inr += inr;
+      byCurrency[cur].gross += fin.grossForeign;
+      byCurrency[cur].fee += fin.feeForeign;
+      byCurrency[cur].inr += fin.netInr;
       byCurrency[cur].count += 1;
 
       var gw = p.gateway || 'Other';
-      byGateway[gw] = (byGateway[gw] || 0) + inr;
+      byGateway[gw] = (byGateway[gw] || 0) + fin.netInr;
 
-      var d = p.paymentDate ? new Date(p.paymentDate) : null;
-      if (d && !isNaN(d.getTime())) {
-        var m = d.getMonth() + 1;
-        monthly[m] = (monthly[m] || 0) + inr;
+      var mo = parseMonth(p.paymentDate);
+      if (mo) monthly[mo] = (monthly[mo] || 0) + fin.netInr;
+
+      if (fin.isDomestic) {
+        domesticCount += 1;
+      } else if (isPendingFira(p)) {
+        pendingFiras.push(p);
+      } else {
+        attachedFiras += 1;
       }
 
-      if (p.efiraStatus !== 'Attached') {
-        pendingFiras.push(p);
+      var inv = (p.invoiceId && invById[p.invoiceId]) || (p.voucherNo && invByVoucher[p.voucherNo]) || null;
+      var invDate = inv ? inv.issueDate : '';
+      var invFy = invDate ? (inv.fy || DB.computeFY(invDate)) : '';
+      if (inv && inv.status !== 'Void' && invFy && invFy !== fy) {
+        crossFyList.push({
+          voucherNo: inv.voucherNo || p.voucherNo || 'Unlinked',
+          invDate: invDate,
+          invFy: invFy,
+          payDate: p.paymentDate || '',
+          payFy: fy,
+          netInr: fin.netInr
+        });
       }
     });
 
@@ -116,20 +219,26 @@
       payments: payments,
       expenses: expenses,
       invoices: invoices,
-      totalInr: totalInr,
+      invById: invById,
+      invByVoucher: invByVoucher,
+      totalInr: totalNetInr,
+      totalGrossInr: totalGrossInr,
+      totalFeesInr: totalFeesInr,
       totalExpenses: totalExpenses,
-      netCashInr: totalInr - totalExpenses,
+      netCashInr: totalNetInr - totalExpenses,
       byCurrency: byCurrency,
       byGateway: byGateway,
       monthly: monthly,
-      pendingFiras: pendingFiras
+      pendingFiras: pendingFiras,
+      attachedFiras: attachedFiras,
+      domesticCount: domesticCount,
+      crossFyList: crossFyList
     };
   }
 
   /* ==================== MOUNT TOPBAR PILL & ITR SCREEN ==================== */
 
   function mountUI() {
-    // 1. Add ITR Shortcut Pill in Topbar right after Sync Pill
     var subEl = document.querySelector('.topbar .brand-sub');
     if (subEl && !document.getElementById('p3-itr-pill')) {
       var pill = document.createElement('span');
@@ -140,7 +249,6 @@
       subEl.appendChild(pill);
     }
 
-    // 2. Inject #screen-itr & hidden #p3-itr-print-sheet
     var nav = document.querySelector('.bottom-nav');
     if (nav && !document.getElementById('screen-itr')) {
       var scr = document.createElement('div');
@@ -155,7 +263,6 @@
       document.body.appendChild(pr);
     }
 
-    // 3. Extend Phase 2 openTab router to include 'itr'
     var prevOpenTab = window.openTab;
     window.openTab = function (tab) {
       var itrEl = document.getElementById('screen-itr');
@@ -171,7 +278,7 @@
   function updateTopBadge() {
     var badge = document.getElementById('p3-itr-badge');
     if (!badge) return;
-    var pending = DB.getPayments().filter(function (p) { return p.efiraStatus !== 'Attached'; }).length;
+    var pending = DB.getPayments().filter(isPendingFira).length;
     if (pending > 0) {
       badge.textContent = String(pending);
       badge.style.display = 'inline-flex';
@@ -180,7 +287,7 @@
     }
   }
 
-  /* ==================== RENDER DIY ITR DASHBOARD ==================== */
+  /* ==================== RENDER UNIFIED DIY ITR DASHBOARD ==================== */
 
   function renderItrDashboard() {
     var root = document.getElementById('screen-itr');
@@ -191,23 +298,23 @@
     if (fys.indexOf(prefs.selectedFy) < 0) prefs.selectedFy = fys[0];
 
     var m = computeFyMetrics(prefs.selectedFy);
+    var outsideAmt = Number((prefs.outsidePanByFy && prefs.outsidePanByFy[m.fy]) || 0) || 0;
+    var panCombined = m.totalGrossInr + outsideAmt;
     var gstLimit = Number(prefs.gstLimitInr || 2000000);
-    var gstPct = gstLimit > 0 ? Math.min(100, (m.totalInr / gstLimit) * 100) : 0;
-    var gstRemaining = Math.max(0, gstLimit - m.totalInr);
-    var gstCls = gstPct >= 100 ? 'danger' : (gstPct >= 75 ? 'warn' : '');
+    var gstPct = gstLimit > 0 ? Math.min(100, (panCombined / gstLimit) * 100) : 0;
+    var gstRemaining = Math.max(0, gstLimit - panCombined);
+    var gstCls = gstPct >= 100 ? 'danger' : (gstPct >= 80 ? 'warn' : '');
 
     var gstAdvice = gstPct >= 100
-      ? 'Cumulative FY turnover has crossed ' + fmtInrShort(gstLimit) + '. Check GST registration & file a free annual LUT (Letter of Undertaking) on the GST portal for zero-rated service exports.'
-      : gstPct >= 75
-        ? 'You are within ' + fmtInrShort(gstRemaining) + ' of the ' + fmtInrShort(gstLimit) + ' GST threshold. Plan GST + LUT registration ahead of time so export invoicing stays uninterrupted.'
-        : 'Headroom remaining before ' + fmtInrShort(gstLimit) + ' threshold: <strong>' + fmtInrShort(gstRemaining) + '</strong>.';
+      ? 'Combined PAN turnover has crossed ' + fmtInrShort(gstLimit) + '. Register for GST & file a free annual LUT (Form GST RFD-11) so international exports stay at 0% GST.'
+      : gstPct >= 80
+        ? 'You are within ' + fmtInrShort(gstRemaining) + ' of the ' + fmtInrShort(gstLimit) + ' PAN-wide GST limit. Plan GST + free annual LUT ahead of time.'
+        : 'Headroom remaining before ' + fmtInrShort(gstLimit) + ' PAN-wide Non-GST limit: <strong>' + fmtInrShort(gstRemaining) + '</strong>.';
 
-    // Presumptive tax illustrative estimates
-    var est44ADA = m.totalInr * 0.50;
-    var est44AD = m.totalInr * 0.06;
+    var est44ADA = m.totalGrossInr * 0.50;
+    var est44AD = m.totalGrossInr * 0.06;
     var selectedProfit = prefs.scheme === '44AD' ? est44AD : est44ADA;
 
-    // Monthly bar heights
     var maxMonth = 0;
     MONTHS_FY.forEach(function (x) {
       if ((m.monthly[x.m] || 0) > maxMonth) maxMonth = m.monthly[x.m];
@@ -223,7 +330,6 @@
       );
     }).join('');
 
-    // Foreign currency breakdown
     var curKeys = Object.keys(m.byCurrency);
     var curRows = curKeys.length ? curKeys.map(function (cur) {
       var c = m.byCurrency[cur];
@@ -236,9 +342,15 @@
       );
     }).join('') : '<div style="font-size:12px;color:#71717a;">No payouts logged in ' + safeEsc(m.fy) + ' yet.</div>';
 
-    // Pending e-FIRA cards
-    var firaBlock = m.pendingFiras.length
-      ? '<div class="p3-banner-warn"><strong>' + m.pendingFiras.length + ' payment(s) in ' + safeEsc(m.fy) + ' are missing an e-FIRA PDF.</strong> Upload them now so you don\'t chase Infinity/Wise support in July.</div>' +
+    var firaSummaryPills =
+      '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">' +
+      '  <span class="v151-chip v151-chip-ok">Foreign e-FIRA Attached: ' + m.attachedFiras + '</span>' +
+      '  <span class="v151-chip ' + (m.pendingFiras.length ? 'v151-chip-danger' : 'v151-chip-ok') + '">Foreign Pending: ' + m.pendingFiras.length + '</span>' +
+      '  <span class="v151-chip">Domestic INR (N/A): ' + m.domesticCount + '</span>' +
+      '</div>';
+
+    var firaBlock = firaSummaryPills + (m.pendingFiras.length
+      ? '<div class="p3-banner-warn"><strong>' + m.pendingFiras.length + ' foreign payout(s) in ' + safeEsc(m.fy) + ' are missing an e-FIRA PDF.</strong> Upload them now so your Drive FY/e-FIRA folder stays audit-ready.</div>' +
         m.pendingFiras.map(function (p) {
           return (
             '<div class="p3-row">' +
@@ -247,9 +359,18 @@
             '</div>'
           );
         }).join('')
-      : '<div class="p3-banner-ok"><strong>All clear for ' + safeEsc(m.fy) + '!</strong> Every logged payout has an e-FIRA attached (or no payouts pending).</div>';
+      : '<div class="p3-banner-ok"><strong>All clear for ' + safeEsc(m.fy) + '!</strong> Every foreign payout has an e-FIRA attached (domestic INR receipts are auto-marked N/A).</div>');
 
-    // Checklist for this FY
+    var crossFyCard = m.crossFyList.length ? (
+      '<div class="v151-crossfy-box">' +
+      '  <strong>Cross-FY Boundary Alert (' + m.crossFyList.length + ' invoice' + (m.crossFyList.length > 1 ? 's' : '') + ')</strong>' +
+      '  Billed in one FY, paid in another — counted by <em>Payment Receipt Date</em> for ITR Cash Basis, verify <em>Invoice Date</em> if tracking GST accrual:' +
+        m.crossFyList.map(function (c) {
+          return '<div class="v151-crossfy-item">• <b>' + safeEsc(c.voucherNo) + '</b>: Billed ' + safeEsc(c.invDate) + ' (' + safeEsc(c.invFy) + ') → Paid ' + safeEsc(c.payDate) + ' (' + safeEsc(c.payFy) + ') · ' + fmtInrWhole(c.netInr) + '</div>';
+        }).join('') +
+      '</div>'
+    ) : '';
+
     var fyChecks = (prefs.checklist && prefs.checklist[m.fy]) ? prefs.checklist[m.fy] : {};
     var checklistHtml = DEFAULT_CHECKLIST.map(function (item) {
       var checked = Boolean(fyChecks[item.id]);
@@ -264,62 +385,74 @@
     root.innerHTML = [
       '<div class="p3-fy-bar">',
       '  <div>',
-      '    <div style="font-size:10px;letter-spacing:0.08em;text-transform:uppercase;color:#a1a1aa;">DIY Indian ITR Dashboard</div>',
-      '    <div style="font-size:14px;font-weight:700;margin-top:2px;">' + safeEsc((window.state && window.state.brand) || 'Richman Accounts') + '</div>',
+      '    <div style="font-size:10px;letter-spacing:0.08em;text-transform:uppercase;color:#a1a1aa;">DIY Indian ITR Dashboard · Cash Basis</div>',
+      '    <div style="font-size:14px;font-weight:700;margin-top:2px;">' + safeEsc((window.state && window.state.brand) || 'Studio Mogli') + '</div>',
       '  </div>',
       '  <select onchange="RichmanITR.setFY(this.value)">' +
         fys.map(function (f) { return '<option value="' + safeEsc(f) + '"' + (f === m.fy ? ' selected' : '') + '>' + safeEsc(f) + '</option>'; }).join('') +
       '  </select>',
       '</div>',
 
-      '<div class="p3-kpi-grid">',
-      '  <div class="p3-stat dark">',
-      '    <div class="p3-stat-k">FY Turnover (Bank INR)</div>',
-      '    <div class="p3-stat-v">' + fmtInr(m.totalInr) + '</div>',
-      '    <div class="p3-stat-s">' + m.payments.length + ' payouts · ' + m.invoices.length + ' invoices</div>',
+      '<div class="v151-kpi-grid" style="margin-bottom:10px;">',
+      '  <div class="v151-kpi">',
+      '    <div class="v151-kpi-label">Gross Receipts</div>',
+      '    <div class="v151-kpi-val">' + fmtInrWhole(m.totalGrossInr) + '</div>',
+      '    <div class="v151-kpi-sub">Before FX/gw fees</div>',
       '  </div>',
-      '  <div class="p3-stat">',
-      '    <div class="p3-stat-k">Net Surplus (INR)</div>',
-      '    <div class="p3-stat-v">' + fmtInr(m.netCashInr) + '</div>',
-      '    <div class="p3-stat-s">Expenses: ' + fmtInrShort(m.totalExpenses) + '</div>',
+      '  <div class="v151-kpi">',
+      '    <div class="v151-kpi-label">Platform Fees</div>',
+      '    <div class="v151-kpi-val">' + fmtInrWhole(m.totalFeesInr) + '</div>',
+      '    <div class="v151-kpi-sub">Est. INR deducted</div>',
+      '  </div>',
+      '  <div class="v151-kpi" style="background:#111111;border-color:#111111;">',
+      '    <div class="v151-kpi-label" style="color:#a1a1aa;">Net Bank INR</div>',
+      '    <div class="v151-kpi-val" style="color:#ffffff;">' + fmtInrWhole(m.totalInr) + '</div>',
+      '    <div class="v151-kpi-sub" style="color:#d4d4d8;">' + m.payments.length + ' payouts · ' + m.invoices.length + ' inv</div>',
       '  </div>',
       '</div>',
 
-      // GST THRESHOLD CARD
+      crossFyCard,
+
+      // PAN-WIDE GST THRESHOLD CARD
       '<div class="card">',
       '  <div class="card-title">',
-      '    <span>GST Registration &amp; LUT Tracker</span>',
+      '    <span>PAN-Wide GST &amp; LUT Meter</span>',
       '    <select style="border:1px solid #d4d4d8;border-radius:6px;padding:3px 6px;font-size:11px;" onchange="RichmanITR.setGstLimit(this.value)">',
       '      <option value="2000000"' + (gstLimit === 2000000 ? ' selected' : '') + '>₹20L Limit (Standard)</option>',
       '      <option value="1000000"' + (gstLimit === 1000000 ? ' selected' : '') + '>₹10L Limit (Special States)</option>',
       '    </select>',
       '  </div>',
-      '  <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:600;">',
-      '    <span>' + fmtInrShort(m.totalInr) + ' / ' + fmtInrShort(gstLimit) + '</span>',
+      '  <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;">',
+      '    <span>' + fmtInrShort(panCombined) + ' / ' + fmtInrShort(gstLimit) + '</span>',
       '    <span>' + gstPct.toFixed(1) + '%</span>',
       '  </div>',
       '  <div class="p3-meter-track"><div class="p3-meter-fill ' + gstCls + '" style="width:' + gstPct.toFixed(1) + '%;"></div></div>',
+      '  <div class="v151-outside-row" style="margin-bottom:6px;">',
+      '    <label>Outside receipts under proprietor PAN (₹)</label>',
+      '    <input type="number" min="0" step="1000" value="' + (outsideAmt || '') + '" placeholder="0" onchange="RichmanITR.setOutsidePan(this.value)" />',
+      '  </div>',
       '  <div style="font-size:11.5px;color:#52525b;line-height:1.5;">' + gstAdvice + '</div>',
       '</div>',
 
       // e-FIRA ALERTS CARD
       '<div class="card">',
-      '  <div class="card-title"><span>e-FIRA / FIRC Compliance Alerts (' + safeEsc(m.fy) + ')</span></div>',
+      '  <div class="card-title"><span>e-FIRA / FIRC Compliance (' + safeEsc(m.fy) + ')</span></div>',
       firaBlock,
       '</div>',
 
       // MONTHLY CASHFLOW
       '<div class="card">',
-      '  <div class="card-title"><span>Monthly INR Receipts (Apr – Mar)</span></div>',
+      '  <div class="card-title"><span>Monthly Net Bank INR (Apr – Mar)</span></div>',
       '  <div class="p3-bars">' + barsHtml + '</div>',
       '</div>',
 
-      // FOREIGN CURRENCY & PRESUMPTIVE TAX ESTIMATOR
+      // FOREIGN CURRENCY & FX
       '<div class="card">',
       '  <div class="card-title"><span>Currency &amp; Effective FX Rate</span></div>',
       curRows,
       '</div>',
 
+      // PRESUMPTIVE TAX ESTIMATOR
       '<div class="card">',
       '  <div class="card-title">',
       '    <span>Presumptive Taxable Income Estimator</span>',
@@ -328,31 +461,109 @@
       '      <option value="44AD"' + (prefs.scheme === '44AD' ? ' selected' : '') + '>Sec 44AD (6% Digital)</option>',
       '    </select>',
       '  </div>',
-      '  <div class="p3-row"><span>Gross FY Receipts (Actual INR)</span><strong>' + fmtInr(m.totalInr) + '</strong></div>',
+      '  <div class="p3-row"><span>Gross FY Receipts Equiv. (INR)</span><strong>' + fmtInr(m.totalGrossInr) + '</strong></div>',
+      '  <div class="p3-row"><span>Net Bank Credited (INR)</span><strong>' + fmtInr(m.totalInr) + '</strong></div>',
       '  <div class="p3-row"><span>Illustrative Deemed Profit (' + (prefs.scheme === '44AD' ? '6% Digital' : '50% Technical') + ')</span><strong>' + fmtInr(selectedProfit) + '</strong></div>',
-      '  <div class="p3-row"><span>Actual Logged Expenses (Reference)</span><strong>' + fmtInr(m.totalExpenses) + '</strong></div>',
-      '  <p style="font-size:11px;color:#71717a;margin:8px 0 0;line-height:1.45;">Illustrative estimate only — verify your eligible section (44ADA for technical consultancy vs. 44AD for eligible business) and current slab rebates on incometax.gov.in before filing ITR-4.</p>',
+      '  <div class="p3-row"><span>Logged Expenses (Reference · Net Surplus ' + fmtInrShort(m.netCashInr) + ')</span><strong>' + fmtInr(m.totalExpenses) + '</strong></div>',
+      '  <p style="font-size:11px;color:#71717a;margin:8px 0 0;line-height:1.45;">Cash Basis (by Payment Receipt Date). Illustrative estimate only — verify section eligibility and slabs on incometax.gov.in before filing ITR-4.</p>',
       '</div>',
 
-      // EXPORT ITR PACK
+      // EXPORT AUDIT-READY ITR PACK
       '<div class="card">',
-      '  <div class="card-title"><span>Export DIY ITR Pack (' + safeEsc(m.fy) + ')</span></div>',
+      '  <div class="card-title"><span>Export Audit-Ready ITR Pack (' + safeEsc(m.fy) + ')</span></div>',
       '  <div class="action-bar" style="margin-bottom:8px;">',
-      '    <button class="btn-primary" onclick="RichmanITR.exportItrPdf()">Export ITR PDF</button>',
-      '    <button class="btn-outline" onclick="RichmanITR.copyCsv()">Copy CSV Ledger</button>',
+      '    <button class="btn-primary" onclick="RichmanITR.exportAuditCsv()">Export 21-Col ITR CSV</button>',
+      '    <button class="btn-outline" onclick="RichmanITR.exportItrPdf()">Export ITR PDF</button>',
       '  </div>',
-      '  <button class="btn-outline" onclick="RichmanITR.copySummaryText()">Copy Plain-Text ITR Summary</button>',
+      '  <div class="action-bar">',
+      '    <button class="btn-outline" onclick="RichmanITR.copyCsv()">Copy CSV Text</button>',
+      '    <button class="btn-outline" onclick="RichmanITR.copySummaryText()">Copy Plain Summary</button>',
+      '  </div>',
       '</div>',
 
       // CHECKLIST
       '<div class="card">',
       '  <div class="card-title"><span>DIY Filing Checklist (' + safeEsc(m.fy) + ')</span></div>',
       checklistHtml,
+      '</div>',
+
+      // STUDIO MOGLI DIY FILING PLAYBOOK LAUNCHER
+      '<div id="v15-itr-playbook-card" class="v15-guide-card">',
+      '  <div class="v15-guide-head">',
+      '    <div>',
+      '      <h4 class="v15-guide-title">Studio Mogli DIY Filing Playbook (FY 26-27)</h4>',
+      '      <p class="v15-guide-sub">Step-by-step ITR-4 (44ADA), e-FIRA archive rules, ₹20L GST/LUT 0% guide &amp; scaling roadmap — works offline.</p>',
+      '    </div>',
+      '    <button type="button" class="v15-guide-open-btn" onclick="window.RichmanV140 && RichmanV140.openPlaybook(\'routine\')">Open Guide</button>',
+      '  </div>',
+      '  <div class="v15-guide-pills">',
+      '    <span class="v15-pill v15-pill-green">Non-GST &lt; ₹20L</span>',
+      '    <span class="v15-pill v15-pill-green">Exports: 0% GST w/ LUT</span>',
+      '    <span class="v15-pill">No e-FIRA Upload on ITR</span>',
+      '    <span class="v15-pill">SAC 998314</span>',
+      '  </div>',
       '</div>'
     ].join('\n');
   }
 
-  /* ==================== EXPORTS ==================== */
+  /* ==================== EXPORTS (21-COL AUDIT CSV + PRINTABLE PDF) ==================== */
+
+  function csvCell(v) {
+    return '"' + String(v === undefined || v === null ? '' : v).replace(/"/g, '""') + '"';
+  }
+
+  function buildAuditCsvText(m) {
+    var headers = [
+      'FY', 'Payment Date', 'Invoice No', 'Invoice Date', 'Cross-FY Flag',
+      'Client Name', 'Country', 'Currency', 'Gross Foreign', 'Gateway Fee Foreign',
+      'Net Foreign', 'Effective FX Rate', 'Gross INR Equiv', 'Est Fee INR',
+      'Net Bank INR Credited', 'Payment Channel', 'Bank UTR Ref',
+      'RBI Purpose Code', 'e-FIRA Status', 'e-FIRA No', 'e-FIRA Drive Link'
+    ];
+    var lines = [headers.map(csvCell).join(',')];
+
+    m.payments.forEach(function (p) {
+      var fin = computePayBreakdown(p);
+      var inv = (p.invoiceId && m.invById[p.invoiceId]) || (p.voucherNo && m.invByVoucher[p.voucherNo]) || null;
+      var invDate = inv ? (inv.issueDate || '') : '';
+      var invFy = invDate ? (inv.fy || DB.computeFY(invDate)) : '';
+      var payFy = p.fy || DB.computeFY(p.paymentDate);
+      var crossFlag = (inv && inv.status !== 'Void' && invFy && payFy && invFy !== payFy)
+        ? ('YES (' + invFy + ' -> ' + payFy + ')') : 'NO';
+
+      lines.push([
+        payFy,
+        p.paymentDate || '',
+        p.voucherNo || (inv ? inv.voucherNo : ''),
+        invDate,
+        crossFlag,
+        p.clientName || (inv ? (inv.clientCompany || inv.clientName) : ''),
+        p.country || (inv ? inv.country : (fin.isDomestic ? 'India' : '')),
+        String(p.currency || (fin.isDomestic ? 'INR' : 'USD')).toUpperCase(),
+        fin.grossForeign.toFixed(2),
+        fin.feeForeign.toFixed(2),
+        fin.netForeign.toFixed(2),
+        fin.fxRate ? fin.fxRate.toFixed(4) : '',
+        fin.grossInr.toFixed(2),
+        fin.feeInr.toFixed(2),
+        fin.netInr.toFixed(2),
+        p.gateway || '',
+        p.bankUtr || '',
+        p.purposeCode || (fin.isDomestic ? 'N/A' : ''),
+        p.efiraStatus || (fin.isDomestic ? 'N/A (Domestic)' : 'Pending'),
+        p.efiraNo || '',
+        p.efiraLink || ''
+      ].map(csvCell).join(','));
+    });
+
+    lines.push([
+      m.fy, 'TOTAL', '', '', '', '', '', '', '', '', '', '',
+      m.totalGrossInr.toFixed(2), m.totalFeesInr.toFixed(2), m.totalInr.toFixed(2),
+      '', '', '', 'Attached:' + m.attachedFiras + ' Pending:' + m.pendingFiras.length + ' Dom:' + m.domesticCount, '', ''
+    ].map(csvCell).join(','));
+
+    return '\uFEFF' + lines.join('\r\n');
+  }
 
   function buildPrintableDossier(m, prefs) {
     var brand = (window.state && window.state.brand) || 'Studio Mogli';
@@ -363,10 +574,10 @@
         '  <td>' + safeEsc(p.paymentDate) + '</td>' +
         '  <td>' + safeEsc(p.voucherNo || 'Direct') + '</td>' +
         '  <td>' + safeEsc(p.clientName || '') + '</td>' +
-        '  <td>' + safeEsc(p.gateway || '') + '</td>' +
+        '  <td>' + safeEsc(p.gateway || '') + (p.bankUtr ? '<br/><small>UTR: ' + safeEsc(p.bankUtr) + '</small>' : '') + '</td>' +
         '  <td class="p3-pt-num">' + safeEsc(p.currency) + ' ' + Number(p.amountForeign || 0).toFixed(2) + '</td>' +
         '  <td class="p3-pt-num"><strong>' + fmtInr(p.inrCredited) + '</strong></td>' +
-        '  <td>' + safeEsc(p.efiraNo || p.efiraStatus) + '</td>' +
+        '  <td>' + safeEsc(p.efiraNo || p.efiraStatus) + (p.purposeCode && p.purposeCode !== 'N/A' ? '<br/><small>' + safeEsc(p.purposeCode) + '</small>' : '') + '</td>' +
         '</tr>'
       );
     }).join('') || '<tr><td colspan="7">No payments logged in this Financial Year.</td></tr>';
@@ -391,19 +602,19 @@
       '  </div>',
       '  <div style="text-align:right;">',
       '    <div style="font-size:14pt;font-weight:300;letter-spacing:0.06em;text-transform:uppercase;">ITR &amp; Export Summary</div>',
-      '    <div style="font-size:9pt;font-weight:700;">' + safeEsc(m.fy) + ' · Generated ' + new Date().toISOString().slice(0, 10) + '</div>',
+      '    <div style="font-size:9pt;font-weight:700;">' + safeEsc(m.fy) + ' · Cash Basis · Generated ' + new Date().toISOString().slice(0, 10) + '</div>',
       '  </div>',
       '</div>',
 
       '<div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:14px 0;">',
-      '  <div style="border:0.5pt solid #d4d4d8;padding:8px 10px;"><div style="font-size:7.5pt;color:#71717a;text-transform:uppercase;">Gross FY Receipts (INR)</div><div style="font-size:13pt;font-weight:700;margin-top:3px;">' + fmtInr(m.totalInr) + '</div></div>',
-      '  <div style="border:0.5pt solid #d4d4d8;padding:8px 10px;"><div style="font-size:7.5pt;color:#71717a;text-transform:uppercase;">Logged Expenses (INR)</div><div style="font-size:13pt;font-weight:700;margin-top:3px;">' + fmtInr(m.totalExpenses) + '</div></div>',
-      '  <div style="border:0.5pt solid #d4d4d8;padding:8px 10px;"><div style="font-size:7.5pt;color:#71717a;text-transform:uppercase;">Pending e-FIRAs</div><div style="font-size:13pt;font-weight:700;margin-top:3px;">' + m.pendingFiras.length + '</div></div>',
+      '  <div style="border:0.5pt solid #d4d4d8;padding:8px 10px;"><div style="font-size:7.5pt;color:#71717a;text-transform:uppercase;">Gross Receipts Equiv.</div><div style="font-size:13pt;font-weight:700;margin-top:3px;">' + fmtInr(m.totalGrossInr) + '</div></div>',
+      '  <div style="border:0.5pt solid #d4d4d8;padding:8px 10px;"><div style="font-size:7.5pt;color:#71717a;text-transform:uppercase;">Net Bank Credited</div><div style="font-size:13pt;font-weight:700;margin-top:3px;">' + fmtInr(m.totalInr) + '</div></div>',
+      '  <div style="border:0.5pt solid #d4d4d8;padding:8px 10px;"><div style="font-size:7.5pt;color:#71717a;text-transform:uppercase;">Foreign Pending e-FIRAs</div><div style="font-size:13pt;font-weight:700;margin-top:3px;">' + m.pendingFiras.length + '</div></div>',
       '</div>',
 
       '<div style="font-size:9pt;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;margin-top:14px;">1. Payments Received Register (' + safeEsc(m.fy) + ')</div>',
       '<table class="p3-pt-table">',
-      '  <thead><tr><th>Date</th><th>Voucher</th><th>Client</th><th>Gateway</th><th class="p3-pt-num">Foreign</th><th class="p3-pt-num">INR Bank</th><th>e-FIRA</th></tr></thead>',
+      '  <thead><tr><th>Date</th><th>Voucher</th><th>Client</th><th>Gateway / UTR</th><th class="p3-pt-num">Foreign</th><th class="p3-pt-num">INR Bank</th><th>e-FIRA / RBI</th></tr></thead>',
       '  <tbody>' + pRows + '</tbody>',
       '</table>',
 
@@ -413,12 +624,8 @@
       '  <tbody>' + eRows + '</tbody>',
       '</table>',
 
-      '<div style="margin-top:18px;font-size:7.5pt;color:#71717a;border-top:0.5pt solid #e4e4e7;padding-top:6px;">Prepared via Richman Accounts · studiomogli.com · Presumptive estimate (' + safeEsc(prefs.scheme) + '): ' + fmtInr(prefs.scheme === '44AD' ? m.totalInr * 0.06 : m.totalInr * 0.5) + ' (verify eligibility on incometax.gov.in).</div>'
+      '<div style="margin-top:18px;font-size:7.5pt;color:#71717a;border-top:0.5pt solid #e4e4e7;padding-top:6px;">Prepared via Richman Accounts · studiomogli.com · Presumptive estimate (' + safeEsc(prefs.scheme) + '): ' + fmtInr(prefs.scheme === '44AD' ? m.totalGrossInr * 0.06 : m.totalGrossInr * 0.5) + ' (verify eligibility on incometax.gov.in).</div>'
     ].join('');
-  }
-
-  function csvCell(v) {
-    return '"' + String(v === undefined || v === null ? '' : v).replace(/"/g, '""') + '"';
   }
 
   /* ==================== PUBLIC API ==================== */
@@ -444,6 +651,15 @@
       renderItrDashboard();
     },
 
+    setOutsidePan: function (val) {
+      var p = loadPrefs();
+      if (!p.outsidePanByFy) p.outsidePanByFy = {};
+      var num = parseFloat(val);
+      p.outsidePanByFy[p.selectedFy] = (isFinite(num) && num > 0) ? num : 0;
+      savePrefs(p);
+      renderItrDashboard();
+    },
+
     setScheme: function (scheme) {
       var p = loadPrefs();
       p.scheme = scheme;
@@ -458,6 +674,59 @@
       p.checklist[p.selectedFy][id] = Boolean(checked);
       savePrefs(p);
       renderItrDashboard();
+    },
+
+    exportAuditCsv: function () {
+      var prefs = loadPrefs();
+      var m = computeFyMetrics(prefs.selectedFy);
+      var csvText = buildAuditCsvText(m);
+      var safeFy = m.fy.replace(/[^a-zA-Z0-9-]/g, '_');
+      var fileName = 'StudioMogli_ITR_' + safeFy + '.csv';
+
+      if (window.RichmanNative && typeof window.RichmanNative.saveTextFile === 'function') {
+        var cbId = 'itr_csv_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
+        var onDone = function (payloadStr) {
+          try {
+            var res = typeof payloadStr === 'string' ? JSON.parse(payloadStr) : payloadStr;
+            if (res && res.ok) {
+              toast('Saved: ' + (res.savedPath || fileName));
+              if (res.uri && window.RichmanNative.shareFileUri) {
+                window.RichmanNative.shareFileUri(res.uri, 'text/csv', 'Studio Mogli ITR Ledger (' + m.fy + ')');
+              }
+            } else {
+              toast('CSV export failed: ' + ((res && res.error) || 'Unknown error'));
+            }
+          } catch (e) {
+            toast('Saved to Downloads/Richman Accounts/' + fileName);
+          }
+        };
+        if (typeof window.__raRegisterNativeCallback === 'function') {
+          window.__raRegisterNativeCallback(cbId, onDone);
+        } else {
+          var prevCb = window.__raNativeCallback;
+          window.__raNativeCallback = function (id, raw) {
+            if (id === cbId) { onDone(raw); return; }
+            if (typeof prevCb === 'function') prevCb(id, raw);
+          };
+        }
+        window.RichmanNative.saveTextFile(csvText, fileName, 'text/csv', cbId);
+        return;
+      }
+
+      try {
+        var blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
+        toast('Exported ' + fileName);
+      } catch (e) {
+        this.copyCsv();
+      }
     },
 
     exportItrPdf: function () {
@@ -487,23 +756,14 @@
     copyCsv: function () {
       var prefs = loadPrefs();
       var m = computeFyMetrics(prefs.selectedFy);
-      var lines = ['TYPE,DATE,FY,VOUCHER_OR_CAT,PARTY,CURRENCY,FOREIGN_AMT,FEE,INR_AMT,GATEWAY,EFIRA_NO,EFIRA_STATUS'];
-      m.payments.forEach(function (p) {
-        lines.push([
-          'RECEIPT', p.paymentDate, p.fy, p.voucherNo, p.clientName, p.currency,
-          p.amountForeign, p.gatewayFeeForeign, p.inrCredited, p.gateway, p.efiraNo, p.efiraStatus
-        ].map(csvCell).join(','));
-      });
-      m.expenses.forEach(function (e) {
-        lines.push([
-          'EXPENSE', e.date, e.fy, e.category, e.vendor, 'INR',
-          '', '', e.amountInr, '', '', e.notes
-        ].map(csvCell).join(','));
-      });
-      var text = lines.join('\n');
+      var text = buildAuditCsvText(m).replace(/^\uFEFF/, '');
+      if (window.RichmanNative && typeof window.RichmanNative.copyToClipboard === 'function' && window.RichmanNative.copyToClipboard(text)) {
+        toast('21-col FY CSV copied (' + m.payments.length + ' payouts)');
+        return;
+      }
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(function () {
-          toast('FY CSV Ledger copied (' + (lines.length - 1) + ' rows)');
+          toast('21-col FY CSV copied (' + m.payments.length + ' payouts)');
         });
       } else {
         prompt('Copy FY CSV:', text);
@@ -513,18 +773,23 @@
     copySummaryText: function () {
       var prefs = loadPrefs();
       var m = computeFyMetrics(prefs.selectedFy);
+      var outsideAmt = Number((prefs.outsidePanByFy && prefs.outsidePanByFy[m.fy]) || 0) || 0;
+      var panTotal = m.totalGrossInr + outsideAmt;
       var txt = [
-        'RICHMAN ACCOUNTS — DIY ITR SUMMARY (' + m.fy + ')',
-        'Gross Bank-Credited Turnover (INR): ' + fmtInr(m.totalInr),
-        'Total Payouts Logged: ' + m.payments.length,
+        'RICHMAN ACCOUNTS — DIY ITR SUMMARY (' + m.fy + ' · Cash Basis)',
+        'Gross Receipts Equiv. (INR): ' + fmtInr(m.totalGrossInr),
+        'Est. Platform / FX Fees (INR): ' + fmtInr(m.totalFeesInr),
+        'Net Bank Credited (INR): ' + fmtInr(m.totalInr),
+        'Total Payouts Logged: ' + m.payments.length + ' (Foreign Attached: ' + m.attachedFiras + ', Foreign Pending: ' + m.pendingFiras.length + ', Domestic INR: ' + m.domesticCount + ')',
         'Logged Business Expenses (INR): ' + fmtInr(m.totalExpenses),
-        'Net Surplus (INR): ' + fmtInr(m.netCashInr),
-        'Pending e-FIRAs: ' + m.pendingFiras.length,
-        'GST Threshold (' + fmtInrShort(prefs.gstLimitInr) + '): ' + ((m.totalInr / prefs.gstLimitInr) * 100).toFixed(1) + '% used',
-        'Illustrative Presumptive Profit (44ADA 50%): ' + fmtInr(m.totalInr * 0.5),
-        'Illustrative Presumptive Profit (44AD 6% Digital): ' + fmtInr(m.totalInr * 0.06)
+        'PAN-Wide GST Meter (' + fmtInrShort(prefs.gstLimitInr) + '): ' + fmtInr(panTotal) + ' (' + ((panTotal / prefs.gstLimitInr) * 100).toFixed(1) + '%)',
+        'Illustrative Presumptive Profit (44ADA 50%): ' + fmtInr(m.totalGrossInr * 0.5)
       ].join('\n');
 
+      if (window.RichmanNative && typeof window.RichmanNative.copyToClipboard === 'function' && window.RichmanNative.copyToClipboard(txt)) {
+        toast('ITR Summary copied to clipboard');
+        return;
+      }
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(txt).then(function () {
           toast('ITR Summary copied to clipboard');

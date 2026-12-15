@@ -29,12 +29,43 @@
   }
 
   function computeFY(dateStr) {
-    var d = dateStr ? new Date(dateStr) : new Date();
-    if (isNaN(d.getTime())) d = new Date();
-    var y = d.getFullYear();
-    var m = d.getMonth() + 1;
+    var y, m;
+    var iso = String(dateStr || '').trim().match(/^(\d{4})-(\d{2})/);
+    if (iso) {
+      y = parseInt(iso[1], 10);
+      m = parseInt(iso[2], 10);
+    } else {
+      var d = dateStr ? new Date(dateStr) : new Date();
+      if (isNaN(d.getTime())) d = new Date();
+      y = d.getFullYear();
+      m = d.getMonth() + 1;
+    }
     var start = m >= 4 ? y : y - 1;
     return 'FY ' + start + '-' + String(start + 1).slice(-2);
+  }
+
+  function isDomesticInr(p) {
+    if (!p) return false;
+    var cur = String(p.currency || '').trim().toUpperCase();
+    if (cur === 'INR' || cur === '₹') return true;
+    var gw = String(p.gateway || '').toLowerCase();
+    return !cur && /(upi|indian bank|bank transfer \(inr\)|neft|imps|rtgs)/i.test(gw);
+  }
+
+  function isEfiraPending(p) {
+    if (!p || isDomesticInr(p)) return false;
+    return p.efiraStatus !== 'Attached';
+  }
+
+  function normalizePaymentObj(p) {
+    if (!p || typeof p !== 'object') return p;
+    if (isDomesticInr(p)) {
+      if (!p.efiraLink && !p.efiraNo && p.efiraStatus !== 'Attached') {
+        p.efiraStatus = 'N/A (Domestic)';
+      }
+      if (!p.purposeCode) p.purposeCode = 'N/A';
+    }
+    return p;
   }
 
   function extractDriveFolderId(input) {
@@ -103,7 +134,7 @@
     getInvoices: function () { return readJson(KEYS.invoices, []); },
     setInvoices: function (arr) { writeJson(KEYS.invoices, arr); this.emit(); },
 
-    getPayments: function () { return readJson(KEYS.payments, []); },
+    getPayments: function () { return readJson(KEYS.payments, []).map(normalizePaymentObj); },
     setPayments: function (arr) { writeJson(KEYS.payments, arr); this.emit(); },
 
     getClients: function () { return readJson(KEYS.clients, []); },
@@ -116,6 +147,8 @@
     setQueue: function (arr) { writeJson(KEYS.queue, arr); this.updateStatus(); this.emit(); },
 
     computeFY: computeFY,
+    isDomesticInr: isDomesticInr,
+    isEfiraPending: isEfiraPending,
     extractDriveFolderId: extractDriveFolderId,
     fileToBase64: fileToBase64,
 
@@ -192,7 +225,12 @@
     recordPayment: async function (pay, efiraFileObj) {
       if (!pay.paymentId) pay.paymentId = 'PAY_' + Date.now();
       pay.fy = pay.fy || computeFY(pay.paymentDate);
-      pay.efiraStatus = (pay.efiraLink || pay.efiraNo || efiraFileObj) ? 'Attached' : 'Pending';
+      if (isDomesticInr(pay)) {
+        pay.efiraStatus = (pay.efiraLink || pay.efiraNo || efiraFileObj) ? 'Attached' : 'N/A (Domestic)';
+        if (!pay.purposeCode) pay.purposeCode = 'N/A';
+      } else {
+        pay.efiraStatus = (pay.efiraLink || pay.efiraNo || efiraFileObj) ? 'Attached' : 'Pending';
+      }
       pay.createdAt = pay.createdAt || new Date().toISOString();
 
       var list = this.getPayments();
@@ -410,6 +448,28 @@
         if (Array.isArray(res.data.payments)) this.setPayments(res.data.payments);
         if (Array.isArray(res.data.clients)) this.setClients(res.data.clients);
         if (Array.isArray(res.data.expenses)) this.setExpenses(res.data.expenses);
+        if (res.data.settings && typeof res.data.settings === 'object') {
+          try {
+            var stMap = res.data.settings;
+            if (stMap.v2cPresetsJson) {
+              var cloudP = JSON.parse(stMap.v2cPresetsJson);
+              var localP = readJson('ra_v2c_presets_v1', null);
+              var localCnt = localP ? ((localP.items || []).length + (localP.terms || []).length + (localP.payments || []).length) : 0;
+              var cloudTs = Number((cloudP && cloudP.updatedAt) || 0);
+              var localTs = Number((localP && localP.updatedAt) || 0);
+              if (cloudP && (localCnt === 0 || (cloudTs > 0 && cloudTs > localTs))) {
+                localStorage.setItem('ra_v2c_presets_v1', stMap.v2cPresetsJson);
+              }
+            }
+            if (stMap.itrPrefsJson) {
+              var cloudItr = JSON.parse(stMap.itrPrefsJson);
+              var localItr = readJson('ra_p3_itr_prefs', null);
+              if (cloudItr && (!localItr || Number(cloudItr.updatedAt || 0) > Number(localItr.updatedAt || 0))) {
+                localStorage.setItem('ra_p3_itr_prefs', stMap.itrPrefsJson);
+              }
+            }
+          } catch (e) {}
+        }
         this.saveConfig({ lastSyncedAt: new Date().toISOString() });
       }
       this.updateStatus();

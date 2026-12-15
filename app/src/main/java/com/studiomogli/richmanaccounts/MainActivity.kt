@@ -177,7 +177,7 @@ class MainActivity : AppCompatActivity() {
               html, body { margin: 0 !important; padding: 0 !important; background: #ffffff !important; }
               .ra-page-gap-label, .v162-split-pill { display: none !important; }
               #invoice-sheet.ra-split-dual, #invoice-sheet:has(.ra-pdf-page) { width: 794px !important; padding: 0 !important; margin: 0 !important; background: #ffffff !important; box-shadow: none !important; border: none !important; }
-              .ra-pdf-page { width: 794px; min-height: 1123px; box-sizing: border-box; background: #ffffff; position: relative; margin: 0 !important; border: none !important; box-shadow: none !important; padding: 34px 38px 28px 38px; overflow: hidden; }
+              .ra-pdf-page { width: 794px; min-height: 1123px; box-sizing: border-box; background: #ffffff; position: relative; margin: 0 !important; border: none !important; box-shadow: none !important; padding: 38px 42px 32px 42px; overflow: visible; }
               .ra-page-banner { display: flex; justify-content: space-between; align-items: center; padding: 6px 10px; border-radius: 6px; margin-bottom: 14px; font-size: 9.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; }
               .ra-page-banner-es { background: #f4f4f5; color: #3f3f46; border: 1px solid #e4e4e7; }
               .ra-page-banner-en { background: #eff6ff; color: #1e3a8a; border: 1px solid #bfdbfe; }

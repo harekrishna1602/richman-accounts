@@ -212,7 +212,9 @@
 
     var badge = document.getElementById('v2b-itr-badge');
     if (badge) {
-      var pending = DB.getPayments().filter(function (p) { return p.efiraStatus !== 'Attached'; }).length;
+      var pending = DB.getPayments().filter(function (p) {
+        return DB.isEfiraPending ? DB.isEfiraPending(p) : (p.efiraStatus !== 'Attached');
+      }).length;
       badge.textContent = String(pending);
       badge.classList.toggle('show', pending > 0);
     }
@@ -398,6 +400,13 @@
         cardToggles.appendChild(panToggle);
       }
 
+      var footerChk = cardToggles.querySelector('#t_footer');
+      if (footerChk) {
+        footerChk.checked = true;
+        var footRow = footerChk.closest('.toggle-row');
+        if (footRow) footRow.style.display = 'none';
+      }
+      if (window.state) window.state.t_footer = true;
       paneDefaults.appendChild(cardToggles);
     }
 
