@@ -1,4 +1,4 @@
-/* Richman Accounts — V1.4.0 Patch Styles (Clickable Footer, Item SAC, Beneficiary Address, Copy Details) */
+/* Richman Accounts — V1.5.0 Phase 1 Styles (Clickable Footer, Addresses, Copy Details, DIY Tax Playbook) */
 
 .v2d-sac-row {
   display: flex;
@@ -69,17 +69,254 @@
   margin-top: 2px;
 }
 
+/* Permanent Clickable Studio Mogli Footer (Option 1: Muted Prefix + Crisp Deep Blue Link + Arrow) */
+.inv-brand-footer {
+  display: block !important;
+  visibility: visible !important;
+  opacity: 1 !important;
+}
+.v2d-footer-prefix {
+  color: #71717a;
+  font-weight: 500;
+}
 .v2d-footer-link {
-  color: inherit !important;
-  text-decoration: none !important;
-  border-bottom: 0.5px solid #d4d4d8;
-  padding-bottom: 1px;
+  color: #1d4ed8 !important;
+  font-weight: 700 !important;
+  text-decoration: underline !important;
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+  display: inline-block;
+  padding: 1px 2px;
+}
+
+.v2d-hidden-legacy {
+  display: none !important;
+}
+
+/* ==================== DIY TAX & FILING PLAYBOOK (ITR TAB) ==================== */
+.v15-guide-card {
+  background: #ffffff;
+  border: 1px solid #e4e4e7;
+  border-radius: 14px;
+  padding: 14px;
+  margin-top: 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+.v15-guide-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.v15-guide-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #111111;
+  margin: 0;
+}
+.v15-guide-sub {
+  font-size: 11.5px;
+  color: #52525b;
+  margin: 3px 0 0 0;
+  line-height: 1.4;
+}
+.v15-guide-open-btn {
+  border: 1px solid #111111;
+  background: #111111;
+  color: #ffffff;
+  border-radius: 9px;
+  padding: 8px 12px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.v15-guide-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.v15-pill {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #f4f4f5;
+  color: #27272a;
+  border: 1px solid #e4e4e7;
+}
+.v15-pill-green {
+  background: #ecfdf5;
+  color: #065f46;
+  border-color: #a7f3d0;
+}
+
+/* Full Playbook Modal Overlay */
+.v15-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(9, 9, 11, 0.62);
+  z-index: 9999;
+  display: none;
+  align-items: flex-end;
+  justify-content: center;
+}
+.v15-modal-backdrop.open {
+  display: flex;
+}
+.v15-modal-sheet {
+  width: 100%;
+  max-width: 680px;
+  max-height: 90vh;
+  background: #ffffff;
+  border-radius: 18px 18px 0 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 -8px 28px rgba(0, 0, 0, 0.22);
+}
+.v15-modal-top {
+  padding: 14px 16px 10px 16px;
+  border-bottom: 1px solid #e4e4e7;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: #fafafa;
+}
+.v15-modal-top h3 {
+  margin: 0;
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #111111;
+}
+.v15-modal-close {
+  border: 1px solid #d4d4d8;
+  background: #ffffff;
+  color: #111111;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.v15-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 10px 14px;
+  overflow-x: auto;
+  border-bottom: 1px solid #e4e4e7;
+  background: #ffffff;
+  flex-shrink: 0;
+}
+.v15-tab-btn {
+  border: 1px solid #d4d4d8;
+  background: #ffffff;
+  color: #3f3f46;
+  border-radius: 999px;
+  padding: 6px 11px;
+  font-size: 11.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.v15-tab-btn.active {
+  background: #111111;
+  color: #ffffff;
+  border-color: #111111;
+}
+.v15-modal-body {
+  padding: 14px 16px 26px 16px;
+  overflow-y: auto;
+  font-size: 12.5px;
+  line-height: 1.52;
+  color: #27272a;
+}
+.v15-callout {
+  background: #f4f4f5;
+  border-left: 3px solid #111111;
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font-size: 12px;
+}
+.v15-callout-ok {
+  background: #ecfdf5;
+  border-left-color: #059669;
+  color: #064e3b;
+}
+.v15-callout-warn {
+  background: #fffbeb;
+  border-left-color: #d97706;
+  color: #78350f;
+}
+.v15-sec-h {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #111111;
+  margin: 14px 0 6px 0;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.v15-list {
+  margin: 0 0 10px 0;
+  padding-left: 18px;
+}
+.v15-list li {
+  margin-bottom: 6px;
+}
+.v15-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 8px 0 12px 0;
+  font-size: 11.5px;
+}
+.v15-table th,
+.v15-table td {
+  border: 1px solid #e4e4e7;
+  padding: 7px 8px;
+  text-align: left;
+  vertical-align: top;
+}
+.v15-table th {
+  background: #f4f4f5;
+  font-weight: 800;
+  color: #111111;
+}
+.v15-check-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 10px;
+  border: 1px solid #e4e4e7;
+  border-radius: 9px;
+  margin-bottom: 7px;
+  background: #fafafa;
+  cursor: pointer;
+}
+.v15-check-item input[type="checkbox"] {
+  margin-top: 2px;
+  width: 16px;
+  height: 16px;
+  accent-color: #111111;
+  flex-shrink: 0;
+}
+.v15-check-item.done {
+  background: #f0fdf4;
+  border-color: #bbf7d0;
+  color: #166534;
+}
+.v15-check-item.done span {
+  text-decoration: line-through;
 }
 
 @media print {
   .v2d-copy-btn,
   .v2d-copy-btn-light,
-  .v2d-sac-row {
+  .v2d-sac-row,
+  .v15-guide-card,
+  .v15-modal-backdrop {
     display: none !important;
   }
 }

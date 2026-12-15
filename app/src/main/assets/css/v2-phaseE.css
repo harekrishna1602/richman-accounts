@@ -1,0 +1,273 @@
+/* Richman Accounts — V1.5.1 Phase 2 Styles (ITR Compliance, UTR/Purpose Code, Cross-FY, PAN Meter) */
+
+.v151-card {
+  background: #ffffff;
+  border: 1px solid #e4e4e7;
+  border-radius: 14px;
+  padding: 14px;
+  margin-bottom: 12px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+.v151-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.v151-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #111111;
+  margin: 0;
+}
+.v151-fy-select {
+  border: 1px solid #d4d4d8;
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: #fafafa;
+  color: #111111;
+}
+.v151-basis-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+.v151-chip {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: #f4f4f5;
+  color: #3f3f46;
+  border: 1px solid #e4e4e7;
+}
+.v151-chip-dark {
+  background: #18181b;
+  color: #ffffff;
+  border-color: #18181b;
+}
+.v151-chip-ok {
+  background: #ecfdf5;
+  color: #065f46;
+  border-color: #a7f3d0;
+}
+.v151-chip-warn {
+  background: #fffbeb;
+  color: #92400e;
+  border-color: #fde68a;
+}
+.v151-chip-danger {
+  background: #fef2f2;
+  color: #991b1b;
+  border-color: #fecaca;
+}
+
+.v151-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 7px;
+  margin-bottom: 10px;
+}
+.v151-kpi {
+  background: #fafafa;
+  border: 1px solid #e4e4e7;
+  border-radius: 10px;
+  padding: 9px 8px;
+}
+.v151-kpi-label {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #71717a;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.v151-kpi-val {
+  font-size: 13px;
+  font-weight: 800;
+  color: #111111;
+  margin-top: 3px;
+  word-break: break-word;
+}
+.v151-kpi-sub {
+  font-size: 9.5px;
+  color: #71717a;
+  margin-top: 2px;
+}
+
+.v151-meter-box {
+  background: #fafafa;
+  border: 1px solid #e4e4e7;
+  border-radius: 10px;
+  padding: 10px;
+  margin-bottom: 10px;
+}
+.v151-meter-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #18181b;
+}
+.v151-meter-bar {
+  height: 8px;
+  background: #e4e4e7;
+  border-radius: 999px;
+  overflow: hidden;
+  margin: 6px 0;
+}
+.v151-meter-fill {
+  height: 100%;
+  background: #111111;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+.v151-meter-fill.warn {
+  background: #d97706;
+}
+.v151-meter-fill.danger {
+  background: #dc2626;
+}
+.v151-outside-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 7px;
+}
+.v151-outside-row label {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #52525b;
+  margin: 0;
+  flex: 1;
+}
+.v151-outside-row input {
+  width: 112px;
+  border: 1px solid #d4d4d8;
+  border-radius: 7px;
+  padding: 5px 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: #ffffff;
+  color: #111111;
+  text-align: right;
+}
+.v151-pan-note {
+  font-size: 10.5px;
+  color: #52525b;
+  margin: 6px 0 0 0;
+  line-height: 1.4;
+}
+
+.v151-efira-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.v151-crossfy-box {
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 9px;
+  padding: 8px 10px;
+  margin-bottom: 10px;
+  font-size: 11px;
+  color: #78350f;
+}
+.v151-crossfy-box strong {
+  display: block;
+  margin-bottom: 3px;
+}
+.v151-crossfy-item {
+  font-size: 10.5px;
+  margin-top: 2px;
+}
+
+.v151-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.v151-btn-dark {
+  flex: 1;
+  min-width: 140px;
+  border: 1px solid #111111;
+  background: #111111;
+  color: #ffffff;
+  border-radius: 9px;
+  padding: 9px 12px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.v151-btn-light {
+  border: 1px solid #d4d4d8;
+  background: #ffffff;
+  color: #111111;
+  border-radius: 9px;
+  padding: 9px 12px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* Payment Card Meta Tags */
+.v151-pay-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 5px;
+}
+.v151-dom-badge {
+  background: #f4f4f5 !important;
+  color: #3f3f46 !important;
+  border: 1px solid #d4d4d8 !important;
+}
+
+/* Editor Read-Only Paid Lock */
+.v151-paid-locked {
+  background: #f4f4f5 !important;
+  color: #52525b !important;
+  cursor: not-allowed;
+}
+.v151-paid-hint {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 10.5px;
+  color: #52525b;
+}
+.v151-paid-link {
+  border: 1px solid #111111;
+  background: #ffffff;
+  color: #111111;
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+@media (max-width: 390px) {
+  .v151-kpi-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  .v151-card,
+  .v151-paid-hint,
+  .v151-pay-meta {
+    display: none !important;
+  }
+}
