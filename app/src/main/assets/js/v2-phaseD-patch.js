@@ -627,24 +627,7 @@
   }
 
   function patchOfflineDownloadAndCloudPull() {
-    // 1. Guard exportVectorPdf with Chronological Date Lock + Offline local Register save
-    if (typeof window.exportVectorPdf === 'function' && !window.exportVectorPdf.__v170Wrapped) {
-      var origExport = window.exportVectorPdf;
-      var wrappedExport = function () {
-        if (window.RichmanV160 && typeof window.RichmanV160.validateBeforeSave === 'function') {
-          if (!window.RichmanV160.validateBeforeSave()) return;
-        }
-        var DB = window.RichmanDB;
-        var hasUrl = !!(DB && DB.getConfig().scriptUrl);
-        var offline = (typeof navigator !== 'undefined' && navigator.onLine === false);
-        if ((!hasUrl || offline) && window.RichmanP2 && typeof window.RichmanP2.saveCurrentInvoice === 'function') {
-          try { window.RichmanP2.saveCurrentInvoice(); } catch (e) {}
-        }
-        return origExport.apply(this, arguments);
-      };
-      wrappedExport.__v170Wrapped = true;
-      window.exportVectorPdf = wrappedExport;
-    }
+    // exportVectorPdf chronological guard & local Register auto-save are unified in v2-phaseA-hotfix.js (no double save)
 
     // 2. Refresh presets UI after RichmanDB.pullAllFromCloud()
     if (window.RichmanDB && typeof window.RichmanDB.pullAllFromCloud === 'function' && !window.RichmanDB.pullAllFromCloud.__v170Wrapped) {

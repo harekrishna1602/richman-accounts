@@ -25,7 +25,8 @@
     st.id = 'ra-v162-inline-pdf-css';
     st.textContent =
       '#invoice-sheet.ra-split-dual,#invoice-sheet:has(.ra-pdf-page){padding:0!important;background:transparent!important;box-shadow:none!important;border:none!important;}' +
-      '.ra-pdf-page{width:794px;min-height:1123px;box-sizing:border-box;background:#ffffff;position:relative;padding:38px 42px 32px 42px;margin:0 auto;overflow:visible;}' +
+      '.ra-pdf-page{width:794px;min-height:1123px;box-sizing:border-box;background:#ffffff;position:relative;padding:42px 48px 36px 48px;margin:0 auto;display:flex;flex-direction:column;overflow:visible;}' +
+      '.ra-pdf-page>.inv-bottom{margin-top:auto!important;padding-top:14px;}' +
       '.ra-page-banner{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 10px;border-radius:6px;margin-bottom:14px;font-size:9.5px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;}' +
       '.ra-page-banner-es{background:#f4f4f5;color:#3f3f46;border:1px solid #e4e4e7;}' +
       '.ra-page-banner-en{background:#eff6ff;color:#1e3a8a;border:1px solid #bfdbfe;}' +
@@ -184,17 +185,25 @@
         isBuildingSplit = false;
       }
 
+      function scopeSvgIds(html, suffix) {
+        return String(html || '')
+          .replace(/id="raTopArc"/g, 'id="raTopArc-' + suffix + '"')
+          .replace(/id="raBotArc"/g, 'id="raBotArc-' + suffix + '"')
+          .replace(/href="#raTopArc"/g, 'href="#raTopArc-' + suffix + '"')
+          .replace(/href="#raBotArc"/g, 'href="#raBotArc-' + suffix + '"');
+      }
+
       // 3. Assemble 2-Page Split Document inside #invoice-sheet
       sheet.classList.add('ra-split-dual');
       sheet.innerHTML =
         '<div class="ra-pdf-page ra-page-es" data-page="1" data-lang="es">' +
           buildPageBannerHtml('es', voucherNo) +
-          esHtml +
+          scopeSvgIds(esHtml, 'es') +
         '</div>' +
         '<div class="ra-page-gap-label">Page 1: Español ↑ &nbsp;·&nbsp; Page 2: English Reference Copy ↓</div>' +
         '<div class="ra-pdf-page ra-page-en" data-page="2" data-lang="en">' +
           buildPageBannerHtml('en', voucherNo) +
-          enHtml +
+          scopeSvgIds(enHtml, 'en') +
         '</div>';
 
       updatePreviewSplitBanner(true);

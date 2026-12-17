@@ -602,7 +602,7 @@
       '  </div>',
       '  <div style="text-align:right;">',
       '    <div style="font-size:14pt;font-weight:300;letter-spacing:0.06em;text-transform:uppercase;">ITR &amp; Export Summary</div>',
-      '    <div style="font-size:9pt;font-weight:700;">' + safeEsc(m.fy) + ' · Cash Basis · Generated ' + new Date().toISOString().slice(0, 10) + '</div>',
+      '    <div style="font-size:9pt;font-weight:700;">' + safeEsc(m.fy) + ' · Cash Basis · Generated ' + (function(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');})() + '</div>',
       '  </div>',
       '</div>',
 
@@ -727,6 +727,15 @@
       } catch (e) {
         this.copyCsv();
       }
+    },
+
+    prepareItrPrintSheet: function () {
+      var prefs = loadPrefs();
+      var m = computeFyMetrics(prefs.selectedFy);
+      var printEl = document.getElementById('p3-itr-print-sheet');
+      if (!printEl) return null;
+      printEl.innerHTML = buildPrintableDossier(m, prefs);
+      return { el: printEl, fy: m.fy };
     },
 
     exportItrPdf: function () {

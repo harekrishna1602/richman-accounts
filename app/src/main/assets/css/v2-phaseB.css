@@ -337,3 +337,61 @@ body.v2b-active #v2b-old-preview-btn {
     display: none !important;
   }
 }
+
+
+/* V1.7.3 Quick Proforma & Receipt strip on Home + clean mobile editor bar */
+.v173-doc-strip {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.v173-doc-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid #d4d4d8;
+  background: #ffffff;
+  color: #111111;
+  border-radius: 10px;
+  padding: 9px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.v173-doc-btn:active {
+  background: #f4f4f5;
+}
+.v173-doc-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 99px;
+  flex-shrink: 0;
+}
+.v173-doc-dot.pf { background: #2563eb; }
+.v173-doc-dot.rcp { background: #059669; }
+
+/* Hide duplicate Save Invoice button in top #p2-editor-bar since sticky bottom bar has Save Invoice */
+body.v2b-active #p2-editor-bar .p2-btn-dark {
+  display: none !important;
+}
+
+/* Badges for Proforma & Receipt in Register */
+.p2-tag-proforma {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
+}
+.p2-tag-receipt {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+@media print {
+  .v173-doc-strip,
+  #ra-boot-splash {
+    display: none !important;
+  }
+}

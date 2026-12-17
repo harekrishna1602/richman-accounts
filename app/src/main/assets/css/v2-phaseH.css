@@ -14,11 +14,17 @@
   box-sizing: border-box;
   background: #ffffff;
   position: relative;
-  padding: 38px 42px 32px 42px;
+  padding: 42px 48px 36px 48px;
   border: 1px solid #e4e4e7;
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.06);
   margin: 0 auto;
+  display: flex;
+  flex-direction: column;
   overflow: visible;
+}
+.ra-pdf-page > .inv-bottom {
+  margin-top: auto !important;
+  padding-top: 14px;
 }
 
 .ra-page-gap-label {

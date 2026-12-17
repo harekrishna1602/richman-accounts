@@ -36,22 +36,30 @@
 
 .p2-editor-bar {
   display: flex;
-  gap: 8px;
+  gap: 6px;
   align-items: center;
   margin-bottom: 12px;
   background: #ffffff;
   border: 1px solid #e4e4e7;
   border-radius: 12px;
-  padding: 10px 12px;
+  padding: 9px 10px;
+  max-width: 100%;
+  overflow: hidden;
 }
 .p2-editor-bar select {
   flex: 1;
+  min-width: 0;
+  max-width: 100%;
   border: 1px solid #d4d4d8;
   border-radius: 8px;
-  padding: 8px 10px;
+  padding: 8px 9px;
   font-size: 12px;
   background: #fff;
   color: #111;
+}
+.p2-editor-bar button {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .p2-btn-sm {
   border: none;

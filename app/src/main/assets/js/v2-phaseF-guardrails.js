@@ -156,15 +156,17 @@
     var voucher = String((vInp && vInp.value) || (window.state && window.state.voucher) || '').trim();
     var issueDate = normalizeIsoDate((dInp && dInp.value) || (window.state && window.state.date) || '');
 
-    var wrap = dInp.closest('.field') || dInp.parentNode;
-    if (!wrap) return { ok: true };
+    var datesRow = document.getElementById('ra-dates-row') || dInp.closest('.grid-2, .grid-3') || dInp.closest('.field');
+    var cardParent = datesRow ? datesRow.parentNode : (dInp.closest('.field') || dInp.parentNode);
+    if (!cardParent) return { ok: true };
 
-    wrap.querySelectorAll('.v160-date-alert, .v160-date-ok').forEach(function (el) { el.remove(); });
+    cardParent.querySelectorAll('.v160-date-alert, .v160-date-ok').forEach(function (el) { el.remove(); });
 
     var check = checkChronologicalDate(voucher, issueDate);
     if (!check.ok) {
       var alertEl = document.createElement('div');
       alertEl.className = 'v160-date-alert';
+      alertEl.style.marginBottom = '10px';
       alertEl.innerHTML =
         '<strong>Chronological Date Conflict</strong>' +
         '<div>' + safeEsc(check.message) + '</div>' +
@@ -173,12 +175,15 @@
             'Fix Date to ' + safeEsc(check.suggestedDate) +
           '</button>' +
         '</div>';
-      wrap.appendChild(alertEl);
+      if (datesRow && datesRow.nextSibling) cardParent.insertBefore(alertEl, datesRow.nextSibling);
+      else cardParent.appendChild(alertEl);
     } else if (check.prev && check.prev.issueDate) {
       var okEl = document.createElement('div');
       okEl.className = 'v160-date-ok';
+      okEl.style.margin = '-4px 0 9px 0';
       okEl.textContent = 'Date OK (>= ' + check.prev.voucherNo + ' · ' + check.prev.issueDate + ')';
-      wrap.appendChild(okEl);
+      if (datesRow && datesRow.nextSibling) cardParent.insertBefore(okEl, datesRow.nextSibling);
+      else cardParent.appendChild(okEl);
     }
     return check;
   }

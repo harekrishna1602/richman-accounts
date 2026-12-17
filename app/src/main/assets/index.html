@@ -20,12 +20,47 @@
     --ok: #15803d;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-  body {
+  html, body {
     margin: 0;
+    padding: 0;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+  body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     background: var(--bg);
     color: var(--ink);
     padding-bottom: 84px;
+  }
+  #ra-boot-splash {
+    position: fixed;
+    inset: 0;
+    z-index: 99999;
+    background: #111111;
+    color: #ffffff;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: opacity 0.18s ease;
+  }
+  #ra-boot-splash.ra-hide {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .ra-splash-title {
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+  }
+  .ra-splash-sub {
+    font-size: 10.5px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: #c9a24b;
+    font-weight: 600;
   }
 
   /* APP CHROME */
@@ -69,12 +104,12 @@
     margin: 0 0 12px 0; display: flex; justify-content: space-between; align-items: center;
   }
 
-  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
-  .field { margin-bottom: 10px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .field { margin-bottom: 10px; min-width: 0; }
   .field label { display: block; font-size: 11px; font-weight: 600; color: #3f3f46; margin-bottom: 4px; }
   .field input, .field select, .field textarea {
-    width: 100%; border: 1px solid #d4d4d8; border-radius: 8px;
+    width: 100%; max-width: 100%; min-width: 0; border: 1px solid #d4d4d8; border-radius: 8px;
     padding: 9px 10px; font-size: 13px; font-family: inherit; background: #fff; color: #111;
   }
   .field textarea { resize: vertical; min-height: 58px; }
@@ -245,6 +280,21 @@
 </head>
 <body>
 
+<div id="ra-boot-splash" aria-hidden="true">
+  <div class="ra-splash-title">RICHMAN ACCOUNTS</div>
+  <div class="ra-splash-sub">By Studio Mogli</div>
+</div>
+<script>
+  window.__raDismissBootSplash = function () {
+    var sp = document.getElementById('ra-boot-splash');
+    if (!sp || sp.__hiding) return;
+    sp.__hiding = true;
+    sp.classList.add('ra-hide');
+    setTimeout(function () { if (sp && sp.parentNode) sp.parentNode.removeChild(sp); }, 220);
+  };
+  setTimeout(window.__raDismissBootSplash, 1800);
+</script>
+
 <div class="topbar">
   <div>
     <div class="brand-title">Richman Accounts</div>
@@ -266,7 +316,7 @@
 </div>
 
 <!-- SCREEN 1: INVOICE EDITOR -->
-<div id="screen-editor" class="screen active">
+<div id="screen-editor" class="screen">
 
   <div class="card">
     <div class="card-title">
@@ -303,18 +353,18 @@
       </div>
       <div class="field"><label>Voucher Number</label><input id="f_voucher" oninput="syncState()" /></div>
     </div>
-    <div class="grid-3">
+    <div class="grid-2" id="ra-dates-row">
       <div class="field"><label>Issue Date</label><input id="f_date" type="date" onchange="syncState()" /></div>
       <div class="field"><label>Due Date</label><input id="f_due" type="date" onchange="syncState()" /></div>
-      <div class="field"><label>Currency</label>
-        <select id="f_currency" onchange="syncState()">
-          <option value="USD">USD ($)</option>
-          <option value="INR">INR (₹)</option>
-          <option value="EUR">EUR (€)</option>
-          <option value="MXN">MXN ($)</option>
-          <option value="DOP">DOP (RD$)</option>
-        </select>
-      </div>
+    </div>
+    <div class="field"><label>Currency</label>
+      <select id="f_currency" onchange="syncState()">
+        <option value="USD">USD ($)</option>
+        <option value="INR">INR (₹)</option>
+        <option value="EUR">EUR (€)</option>
+        <option value="MXN">MXN ($)</option>
+        <option value="DOP">DOP (RD$)</option>
+      </select>
     </div>
     <div class="grid-2">
       <div class="field"><label>SAC Code (IT/Web Export)</label><input id="f_sac" oninput="syncState()" /></div>
@@ -505,7 +555,10 @@ const CURRENCY_SYM = { USD: '$', INR: '₹', EUR: '€', MXN: 'MX$', DOP: 'RD$' 
 
 function todayStr(offsetDays = 0) {
   const d = new Date(Date.now() + offsetDays * 86400000);
-  return d.toISOString().slice(0, 10);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
 const DEFAULT_STATE = {
@@ -847,8 +900,18 @@ function exportVectorPdf() {
 function shareWhatsApp() {
   const c = calcTotals();
   const phone = (state.cphone || '').replace(/[^0-9]/g, '');
-  const msgEs = `Hola ${state.cname || ''}, te comparto la factura ${state.voucher} de ${state.brand} por ${fmtMoney(c.total)} ${state.currency}. Anticipo requerido (${c.advPct}%): ${fmtMoney(c.dueNow)} ${state.currency} vía US ACH (no Fedwire). ¡Quedo atento para iniciar!`;
-  const msgEn = `Hi ${state.cname || ''}, sharing invoice ${state.voucher} from ${state.brand} for ${fmtMoney(c.total)} ${state.currency}. Amount due now: ${fmtMoney(c.dueNow)} ${state.currency} via US ACH (no Fedwire). Let me know once sent so we can kick off!`;
+  const prof = state.paymentProfileSnapshot || {};
+  const pType = prof.type || (state.currency === 'INR' ? 'indian' : 'ach');
+  const methodEs = pType === 'indian' ? 'vía transferencia bancaria / UPI' : (pType === 'custom' ? 'usando el enlace de pago en el documento' : 'vía US ACH (no Fedwire)');
+  const methodEn = pType === 'indian' ? 'via Indian Bank Transfer / UPI' : (pType === 'custom' ? 'using the payment link on the document' : 'via US ACH (no Fedwire)');
+  const docEs = state.doctype === 'proforma' ? 'la cotización / proforma' : (state.doctype === 'receipt' ? 'el recibo de pago' : 'la factura');
+  const docEn = state.doctype === 'proforma' ? 'proforma quote' : (state.doctype === 'receipt' ? 'payment receipt' : 'invoice');
+  const msgEs = state.doctype === 'receipt'
+    ? `Hola ${state.cname || ''}, te comparto ${docEs} ${state.voucher} de ${state.brand} por ${fmtMoney(c.total)} ${state.currency}. ¡Muchas gracias por tu pago!`
+    : `Hola ${state.cname || ''}, te comparto ${docEs} ${state.voucher} de ${state.brand} por ${fmtMoney(c.total)} ${state.currency}. Monto a pagar ahora: ${fmtMoney(c.dueNow)} ${state.currency} ${methodEs}. ¡Quedo atento!`;
+  const msgEn = state.doctype === 'receipt'
+    ? `Hi ${state.cname || ''}, sharing ${docEn} ${state.voucher} from ${state.brand} for ${fmtMoney(c.total)} ${state.currency}. Thank you for your payment!`
+    : `Hi ${state.cname || ''}, sharing ${docEn} ${state.voucher} from ${state.brand} for ${fmtMoney(c.total)} ${state.currency}. Amount due now: ${fmtMoney(c.dueNow)} ${state.currency} ${methodEn}. Let me know once sent!`;
   const text = state.lang === 'es' ? msgEs : state.lang === 'dual' ? `${msgEs}\n\n---\n\n${msgEn}` : msgEn;
   const url = phone ? `https://wa.me/${phone}?text=${encodeURIComponent(text)}` : `https://wa.me/?text=${encodeURIComponent(text)}`;
   if (window.RichmanNative && window.RichmanNative.openExternalUrl) window.RichmanNative.openExternalUrl(url);

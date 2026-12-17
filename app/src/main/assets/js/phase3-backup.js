@@ -55,7 +55,8 @@
         createdAt: new Date().toISOString(),
         brandState: JSON.parse(localStorage.getItem('ra_state_v1') || '{}'),
         syncConfig: DB ? DB.getConfig() : JSON.parse(localStorage.getItem('ra_p2_sync_config') || '{}'),
-        itrPrefs: JSON.parse(localStorage.getItem('ra_p3_itr_prefs') || '{}')
+        itrPrefs: JSON.parse(localStorage.getItem('ra_p3_itr_prefs') || '{}'),
+        v2cPresets: JSON.parse(localStorage.getItem('ra_v2c_presets_v1') || '{}')
       };
       if (includeLedgers && DB) {
         payload.ledgers = {
@@ -119,6 +120,10 @@
         if (data.itrPrefs) {
           localStorage.setItem('ra_p3_itr_prefs', JSON.stringify(data.itrPrefs));
         }
+        if (data.v2cPresets && Object.keys(data.v2cPresets).length) {
+          localStorage.setItem('ra_v2c_presets_v1', JSON.stringify(data.v2cPresets));
+          if (window.RichmanV161 && typeof window.RichmanV161.refreshAllPresetsUI === 'function') window.RichmanV161.refreshAllPresetsUI();
+        }
 
         if (data.ledgers && DB) {
           if (Array.isArray(data.ledgers.invoices)) DB.setInvoices(data.ledgers.invoices);
@@ -144,11 +149,13 @@
       try {
         var brandState = localStorage.getItem('ra_state_v1') || '{}';
         var itrPrefs = localStorage.getItem('ra_p3_itr_prefs') || '{}';
+        var v2cPresets = localStorage.getItem('ra_v2c_presets_v1') || '{}';
         await DB.postToScript({
           action: 'saveSettings',
           settings: {
             brandStateJson: brandState,
-            itrPrefsJson: itrPrefs
+            itrPrefsJson: itrPrefs,
+            v2cPresetsJson: v2cPresets
           }
         });
         toast('Brand headers, ACH & stamp settings backed up to Google Sheet!');
@@ -175,6 +182,11 @@
         }
         if (settings.itrPrefsJson) {
           localStorage.setItem('ra_p3_itr_prefs', settings.itrPrefsJson);
+          restored = true;
+        }
+        if (settings.v2cPresetsJson) {
+          localStorage.setItem('ra_v2c_presets_v1', settings.v2cPresetsJson);
+          if (window.RichmanV161 && typeof window.RichmanV161.refreshAllPresetsUI === 'function') window.RichmanV161.refreshAllPresetsUI();
           restored = true;
         }
         if (window.RichmanITR && typeof window.RichmanITR.refresh === 'function') {

@@ -894,6 +894,27 @@
 
   /* ==================== INSTALL HOOKS & OBSERVERS ==================== */
   function installHooks() {
+    // 0. Wrap syncState so #f_notes always writes into the selected EN/ES slot & preserves active invoice language
+    if (typeof window.syncState === 'function' && !window.syncState.__v173BiWrapped) {
+      var prevSyncState = window.syncState;
+      var wrappedSyncState = function () {
+        var notesEl = document.getElementById('f_notes');
+        var curEdit = _notesEditLang || (getActiveLang() === 'es' ? 'es' : 'en');
+        if (notesEl && window.state) {
+          if (curEdit === 'es') window.state.notesEs = notesEl.value;
+          else window.state.notesEn = notesEl.value;
+        }
+        prevSyncState.apply(this, arguments);
+        if (window.state && (window.state.notesEn !== undefined || window.state.notesEs !== undefined)) {
+          window.state.notes = resolveNotesForLang(window.state, getActiveLang());
+          if (typeof window.persistState === 'function') window.persistState();
+          if (typeof window.renderInvoice === 'function') window.renderInvoice();
+        }
+      };
+      wrappedSyncState.__v173BiWrapped = true;
+      window.syncState = wrappedSyncState;
+    }
+
     // 1. Wrap setLang to swap items, notes & payment notes cleanly
     if (typeof window.setLang === 'function' && !window.setLang.__v170BiWrapped) {
       var prevSetLang = window.setLang;

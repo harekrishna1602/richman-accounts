@@ -230,11 +230,19 @@
     hero.className = 'v2b-home-hero';
     hero.innerHTML =
       '<div>' +
-      '  <div class="v2b-home-title">Invoices</div>' +
-      '  <div class="v2b-home-sub" id="v2b-home-brand-sub">Manage bills, advances &amp; PDFs</div>' +
+      '  <div class="v2b-home-title">Documents</div>' +
+      '  <div class="v2b-home-sub" id="v2b-home-brand-sub">Invoices, Proformas &amp; Receipts</div>' +
       '</div>' +
-      '<button type="button" class="v2b-new-inv-btn" onclick="RichmanV2B.createNewInvoice()">+ New Invoice</button>';
+      '<button type="button" class="v2b-new-inv-btn" onclick="RichmanV2B.createNewDocument(\'invoice\')">+ New Invoice</button>';
     reg.insertBefore(hero, reg.firstChild);
+
+    var docStrip = document.createElement('div');
+    docStrip.id = 'v173-doc-strip';
+    docStrip.className = 'v173-doc-strip';
+    docStrip.innerHTML =
+      '<button type="button" class="v173-doc-btn" onclick="RichmanV2B.createNewDocument(\'proforma\')"><span class="v173-doc-dot pf"></span>+ New Proforma</button>' +
+      '<button type="button" class="v173-doc-btn" onclick="RichmanV2B.createNewDocument(\'receipt\')"><span class="v173-doc-dot rcp"></span>+ New Receipt</button>';
+    hero.insertAdjacentElement('afterend', docStrip);
   }
 
   /* ==================== 4. BUILD SETUP HUB & RELOCATE ONE-TIME CARDS ==================== */
@@ -609,8 +617,20 @@
     syncExtraTaxFields: syncExtraTaxFields,
 
     createNewInvoice: function () {
+      this.createNewDocument('invoice');
+    },
+
+    createNewDocument: function (docType) {
+      var tp = (docType === 'proforma' || docType === 'receipt') ? docType : 'invoice';
       if (window.RichmanP2 && typeof window.RichmanP2.newBlankInvoice === 'function') {
-        window.RichmanP2.newBlankInvoice();
+        window.RichmanP2.newBlankInvoice(tp);
+      } else if (window.state) {
+        window.state.doctype = tp;
+        if (typeof window.hydrateForm === 'function') window.hydrateForm();
+      }
+      var titleEl = document.querySelector('#v2b-composer-head .v2b-subhead-title');
+      if (titleEl) {
+        titleEl.textContent = tp === 'proforma' ? 'New Proforma' : (tp === 'receipt' ? 'New Receipt' : 'New Invoice');
       }
       window.openTab('editor');
     },
@@ -674,8 +694,11 @@
       window.RichmanDB.onChange(updateStatusIndicators);
       updateStatusIndicators();
 
-      // Launch directly onto clean Invoices Home screen
+      // Launch directly onto clean Invoices Home screen & fade out launch curtain
       window.openTab('register');
+      if (typeof window.__raDismissBootSplash === 'function') {
+        requestAnimationFrame(function () { window.__raDismissBootSplash(); });
+      }
     } else if (tries < 80) {
       setTimeout(function () { boot(tries + 1); }, 100);
     }

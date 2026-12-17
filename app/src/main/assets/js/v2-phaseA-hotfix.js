@@ -295,20 +295,82 @@
       return y + '-' + m + '-' + day;
     }
 
-    P2.newBlankInvoice = function () {
+    function computeFyShort(isoDate) {
+      var m = String(isoDate || localTodayIso()).match(/^(\d{4})-(\d{2})/);
+      var y = m ? parseInt(m[1], 10) : new Date().getFullYear();
+      var mo = m ? parseInt(m[2], 10) : (new Date().getMonth() + 1);
+      var sy = mo >= 4 ? y : (y - 1);
+      return String(sy).slice(-2) + '-' + String(sy + 1).slice(-2);
+    }
+
+    function nextFreeVoucherForDocType(docType) {
+      var tp = (docType === 'proforma' || docType === 'receipt') ? docType : 'invoice';
+      var fyShort = computeFyShort(window.state && window.state.date);
+      var defaultPrefix = tp === 'proforma'
+        ? ('PF/' + fyShort + '/')
+        : (tp === 'receipt' ? ('RCP/' + fyShort + '/') : ('SM/' + fyShort + '/'));
+
+      var prefix = defaultPrefix;
+      if (tp === 'invoice' && window.state && window.state.voucher) {
+        var curP = splitVoucher(window.state.voucher);
+        if (curP.prefix && !/^(PF|RCP)\//i.test(curP.prefix)) {
+          prefix = curP.prefix;
+        }
+      }
+
+      var maxNum = 0;
+      if (window.RichmanDB) {
+        window.RichmanDB.getInvoices().forEach(function (inv) {
+          var p2 = splitVoucher(inv.voucherNo);
+          if (p2.prefix.toUpperCase() === prefix.toUpperCase() && p2.num > maxNum) {
+            maxNum = p2.num;
+          }
+        });
+      }
+      var next = maxNum + 1;
+      return { seq: next, voucher: prefix + String(next).padStart(3, '0') };
+    }
+
+    P2.assignNextVoucherForDocType = function (docType) {
+      var nxt = nextFreeVoucherForDocType(docType);
+      window.state.voucherSeq = nxt.seq;
+      window.state.voucher = nxt.voucher;
+      return nxt;
+    };
+
+    P2.newBlankInvoice = function (docType) {
       currentEditingInvoiceId = null;
-      var nxt = nextFreeVoucher(window.state.voucher);
+      var tp = (docType === 'proforma' || docType === 'receipt') ? docType : 'invoice';
+      window.state.doctype = tp;
+      window.state.date = localTodayIso();
+      var nxt = nextFreeVoucherForDocType(tp);
       window.state.voucherSeq = nxt.seq;
       window.state.voucher = nxt.voucher;
       window.state.paid = 0;
-      window.state.date = localTodayIso();
       if (typeof window.hydrateForm === 'function') window.hydrateForm();
       if (typeof window.persistState === 'function') window.persistState();
       try {
-        window.dispatchEvent(new CustomEvent('ra:invoice-loaded', { detail: { isNew: true, voucher: nxt.voucher } }));
+        window.dispatchEvent(new CustomEvent('ra:invoice-loaded', { detail: { isNew: true, docType: tp, voucher: nxt.voucher } }));
       } catch (e) {}
-      toast('Ready for new invoice ' + nxt.voucher);
+      var lbl = tp === 'proforma' ? 'proforma' : (tp === 'receipt' ? 'receipt' : 'invoice');
+      toast('Ready for new ' + lbl + ' ' + nxt.voucher);
     };
+
+    var docTypeSel = document.getElementById('f_doctype');
+    if (docTypeSel && !docTypeSel.__v173Bound) {
+      docTypeSel.__v173Bound = true;
+      docTypeSel.addEventListener('change', function () {
+        if (!currentEditingInvoiceId && window.state) {
+          var nxt = nextFreeVoucherForDocType(docTypeSel.value);
+          window.state.voucherSeq = nxt.seq;
+          window.state.voucher = nxt.voucher;
+          var vInp = document.getElementById('f_voucher');
+          if (vInp) vInp.value = nxt.voucher;
+          if (typeof window.persistState === 'function') window.persistState();
+          if (typeof window.renderInvoice === 'function') window.renderInvoice();
+        }
+      });
+    }
 
     P2.startInvoiceForClient = function (clientId) {
       P2.newBlankInvoice();
@@ -608,7 +670,8 @@
     var isSplit = !isItr && String(innerHtml || '').indexOf('ra-pdf-page') >= 0;
     var sheetRule = isSplit
       ? '#invoice-sheet,#invoice-sheet.ra-split-dual{width:794px !important;min-height:1123px !important;box-shadow:none !important;border:none !important;margin:0 !important;padding:0 !important;background:#ffffff !important;}' +
-        '.ra-pdf-page{width:794px !important;min-height:1123px !important;box-sizing:border-box !important;background:#ffffff !important;margin:0 !important;border:none !important;box-shadow:none !important;padding:38px 42px 32px 42px !important;overflow:visible !important;}' +
+        '.ra-pdf-page{width:794px !important;min-height:1123px !important;box-sizing:border-box !important;background:#ffffff !important;margin:0 !important;border:none !important;box-shadow:none !important;padding:42px 48px 36px 48px !important;display:flex !important;flex-direction:column !important;overflow:visible !important;}' +
+        '.ra-pdf-page > .inv-bottom{margin-top:auto !important;padding-top:14px !important;}' +
         '.ra-page-gap-label,.v162-split-pill{display:none !important;}' +
         '.ra-page-banner{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 10px;border-radius:6px;margin-bottom:14px;font-size:9.5px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;}' +
         '.ra-page-banner-es{background:#f4f4f5;color:#3f3f46;border:1px solid #e4e4e7;}' +
@@ -831,35 +894,23 @@
       });
     };
 
-    // Also upgrade ITR PDF Export to direct-to-Downloads
+    // Also upgrade ITR PDF Export to direct-to-Downloads (zero double Print dialog!)
     if (window.RichmanITR && typeof window.RichmanITR.exportItrPdf === 'function') {
       var origItrPdf = window.RichmanITR.exportItrPdf.bind(window.RichmanITR);
       window.RichmanITR.exportItrPdf = async function () {
         if (!(window.RichmanNative && typeof window.RichmanNative.saveHtmlAsPdf === 'function')) {
           return origItrPdf();
         }
-        // Populate hidden print sheet via original prep, intercept native print
-        var origPrint = window.RichmanNative.exportPdf;
-        var patchedPrint = false;
-        try {
-          window.RichmanNative.exportPdf = function () {};
-          patchedPrint = true;
-        } catch (e) {}
-        try {
-          origItrPdf();
-        } finally {
-          if (patchedPrint) {
-            try { window.RichmanNative.exportPdf = origPrint; } catch (e) {}
-          }
-        }
-        document.body.classList.remove('p3-printing-itr');
-
-        var el = document.getElementById('p3-itr-print-sheet');
+        var prep = (typeof window.RichmanITR.prepareItrPrintSheet === 'function')
+          ? window.RichmanITR.prepareItrPrintSheet()
+          : null;
+        var el = prep ? prep.el : document.getElementById('p3-itr-print-sheet');
         if (!el || !el.innerHTML) return;
         toast('Saving ITR PDF to Downloads...');
         var html = buildStandalonePdfHtml(el.innerHTML, true);
+        var safeName = ('Richman_ITR_' + ((prep && prep.fy) || 'Summary')).replace(/[^a-zA-Z0-9_-]/g, '_');
         var res = await callNativeAsync(function (cbId) {
-          window.RichmanNative.saveHtmlAsPdf(html, 'Richman_ITR_Summary', cbId);
+          window.RichmanNative.saveHtmlAsPdf(html, safeName, cbId);
         });
         if (res && res.ok) {
           toast('Saved to ' + res.savedPath);
