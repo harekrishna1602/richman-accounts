@@ -314,8 +314,12 @@
     }
     foot.style.display = 'block';
     foot.classList.remove('hidden', 'v2d-hidden-legacy');
+    var effectiveLang = forcedLang || (s && s.lang) || 'en';
+    var footerPrefix = (effectiveLang === 'es')
+      ? (s.doctype === 'receipt' ? 'Emitido vía Richman Accounts por ' : 'Emitida vía Richman Accounts por ')
+      : 'Issued via Richman Accounts by ';
     foot.innerHTML =
-      '<span class="v2d-footer-prefix">Issued via Richman Accounts by </span>' +
+      '<span class="v2d-footer-prefix">' + footerPrefix + '</span>' +
       '<a class="v2d-footer-link" href="' + STUDIO_URL + '" target="_blank" ' +
       'onclick="RichmanV140.openStudioUrl(event)">Studio Mogli &#8599;</a>';
 

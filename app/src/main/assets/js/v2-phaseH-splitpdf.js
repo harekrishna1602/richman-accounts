@@ -78,10 +78,9 @@
         preview.appendChild(existing);
       }
     }
-    var voucherNo = (window.state && (window.state.voucher || window.state.invoiceNo)) || '';
     existing.innerHTML =
-      '<div>2-Page Split Bilingual Mode Active' +
-        '<small>Page 1: Español (Original) · Page 2: English Reference Copy (' + safeEsc(voucherNo || 'Same Invoice') + ')</small>' +
+      '<div>2-Page Split Bilingual Mode' +
+        '<small>Page 1: Español · Page 2: English Reference Copy</small>' +
       '</div>' +
       '<span>2 Pages</span>';
   }
@@ -117,19 +116,18 @@
     }
   }
 
-  function buildPageBannerHtml(lang, voucherNo) {
-    var safeV = safeEsc(voucherNo || '');
+  function buildPageBannerHtml(lang) {
     if (lang === 'es') {
       return (
         '<div class="ra-page-banner ra-page-banner-es">' +
-          '<span>FACTURA ORIGINAL — ESPAÑOL' + (safeV ? (' · ' + safeV) : '') + '</span>' +
+          '<span>ESPAÑOL</span>' +
           '<span class="ra-page-banner-tag">PÁGINA 1 DE 2</span>' +
         '</div>'
       );
     }
     return (
       '<div class="ra-page-banner ra-page-banner-en">' +
-        '<span>ENGLISH REFERENCE COPY — SAME INVOICE' + (safeV ? (' (' + safeV + ')') : '') + '</span>' +
+        '<span>ENGLISH REFERENCE COPY</span>' +
         '<span class="ra-page-banner-tag">PAGE 2 OF 2</span>' +
       '</div>'
     );
@@ -197,12 +195,12 @@
       sheet.classList.add('ra-split-dual');
       sheet.innerHTML =
         '<div class="ra-pdf-page ra-page-es" data-page="1" data-lang="es">' +
-          buildPageBannerHtml('es', voucherNo) +
+          buildPageBannerHtml('es') +
           scopeSvgIds(esHtml, 'es') +
         '</div>' +
         '<div class="ra-page-gap-label">Page 1: Español ↑ &nbsp;·&nbsp; Page 2: English Reference Copy ↓</div>' +
         '<div class="ra-pdf-page ra-page-en" data-page="2" data-lang="en">' +
-          buildPageBannerHtml('en', voucherNo) +
+          buildPageBannerHtml('en') +
           scopeSvgIds(enHtml, 'en') +
         '</div>';
 
