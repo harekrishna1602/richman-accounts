@@ -44,6 +44,53 @@
     return 'FY ' + start + '-' + String(start + 1).slice(-2);
   }
 
+  var ITR_PREFS_KEY = 'ra_p3_itr_prefs';
+
+  function localTodayStr() {
+    var d = new Date();
+    var y = d.getFullYear();
+    var m = String(d.getMonth() + 1).padStart(2, '0');
+    var day = String(d.getDate()).padStart(2, '0');
+    return y + '-' + m + '-' + day;
+  }
+
+  function fyToShort(fyStr) {
+    var m = String(fyStr || '').match(/(\d{4})-(\d{2})/);
+    if (m) return m[1].slice(-2) + '-' + m[2];
+    var cur = computeFY(localTodayStr());
+    var m2 = cur.match(/(\d{4})-(\d{2})/);
+    return m2 ? (m2[1].slice(-2) + '-' + m2[2]) : '26-27';
+  }
+
+  function getDefaultDateForFY(fyStr) {
+    var curFy = computeFY(localTodayStr());
+    if (!fyStr || fyStr === 'ALL' || fyStr === curFy) return localTodayStr();
+    var m = String(fyStr).match(/(\d{4})-(\d{2})/);
+    var cm = String(curFy).match(/(\d{4})-(\d{2})/);
+    if (!m || !cm) return localTodayStr();
+    var sy = parseInt(m[1], 10);
+    var curSy = parseInt(cm[1], 10);
+    if (sy < curSy) return (sy + 1) + '-03-31';
+    if (sy > curSy) return sy + '-04-01';
+    return localTodayStr();
+  }
+
+  function readItrPrefsObj() {
+    var p = readJson(ITR_PREFS_KEY, {});
+    return (p && typeof p === 'object') ? p : {};
+  }
+
+  function writeItrPrefsObj(patch) {
+    var cur = readItrPrefsObj();
+    var next = Object.assign({}, cur, patch || {}, { updatedAt: Date.now() });
+    writeJson(ITR_PREFS_KEY, next);
+    if (window.RichmanTeam && typeof window.RichmanTeam.pushBrandForTeam === 'function' && RichmanDB.getConfig().scriptUrl && navigator.onLine) {
+      clearTimeout(writeItrPrefsObj._t);
+      writeItrPrefsObj._t = setTimeout(function () { window.RichmanTeam.pushBrandForTeam(true); }, 1200);
+    }
+    return next;
+  }
+
   function isDomesticInr(p) {
     if (!p) return false;
     var cur = String(p.currency || '').trim().toUpperCase();
@@ -147,8 +194,79 @@
     setQueue: function (arr) { writeJson(KEYS.queue, arr); this.updateStatus(); this.emit(); },
 
     computeFY: computeFY,
+    fyToShort: fyToShort,
+    getDefaultDateForFY: getDefaultDateForFY,
     isDomesticInr: isDomesticInr,
     isEfiraPending: isEfiraPending,
+
+    getWorkingFYOverride: function () {
+      var p = readItrPrefsObj();
+      return String(p.workingFyOverride || '').trim();
+    },
+
+    getActiveWorkingFY: function () {
+      return this.getWorkingFYOverride() || computeFY(localTodayStr());
+    },
+
+    setWorkingFYOverride: function (fy) {
+      var clean = String(fy || '').trim();
+      var activeFy = clean || computeFY(localTodayStr());
+      writeItrPrefsObj({
+        workingFyOverride: clean,
+        selectedViewFy: activeFy,
+        selectedFy: activeFy
+      });
+      this.emit();
+      try { window.dispatchEvent(new CustomEvent('ra:fy-changed', { detail: { workingFyOverride: clean, selectedViewFy: activeFy } })); } catch (e) {}
+      return activeFy;
+    },
+
+    getSelectedViewFY: function () {
+      var p = readItrPrefsObj();
+      if (p.selectedViewFy) return String(p.selectedViewFy);
+      return this.getActiveWorkingFY();
+    },
+
+    setSelectedViewFY: function (fy) {
+      var clean = String(fy || '').trim() || this.getActiveWorkingFY();
+      var patch = { selectedViewFy: clean };
+      if (clean !== 'ALL') patch.selectedFy = clean;
+      writeItrPrefsObj(patch);
+      this.emit();
+      try { window.dispatchEvent(new CustomEvent('ra:fy-changed', { detail: { selectedViewFy: clean } })); } catch (e) {}
+      return clean;
+    },
+
+    getAvailableFYs: function (includeAdjacent) {
+      var set = {};
+      var curFy = computeFY(localTodayStr());
+      set[curFy] = true;
+      var ov = this.getWorkingFYOverride();
+      if (ov) set[ov] = true;
+
+      if (includeAdjacent) {
+        var m = curFy.match(/(\d{4})-(\d{2})/);
+        if (m) {
+          var sy = parseInt(m[1], 10);
+          set['FY ' + (sy - 1) + '-' + String(sy).slice(-2)] = true;
+          set['FY ' + (sy + 1) + '-' + String(sy + 2).slice(-2)] = true;
+        }
+      }
+
+      this.getInvoices().forEach(function (i) {
+        var fy = i.fy || computeFY(i.issueDate);
+        if (fy) set[fy] = true;
+      });
+      this.getPayments().forEach(function (p) {
+        var fy = p.fy || computeFY(p.paymentDate);
+        if (fy) set[fy] = true;
+      });
+      this.getExpenses().forEach(function (e) {
+        var fy = e.fy || computeFY(e.date);
+        if (fy) set[fy] = true;
+      });
+      return Object.keys(set).sort().reverse();
+    },
     extractDriveFolderId: extractDriveFolderId,
     fileToBase64: fileToBase64,
 

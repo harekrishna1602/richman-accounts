@@ -491,7 +491,7 @@
       '<div id="v15-itr-playbook-card" class="v15-guide-card">',
       '  <div class="v15-guide-head">',
       '    <div>',
-      '      <h4 class="v15-guide-title">Studio Mogli DIY Filing Playbook (FY 26-27)</h4>',
+      '      <h4 class="v15-guide-title">Studio Mogli DIY Filing Playbook (' + safeEsc(m.fy) + ')</h4>',
       '      <p class="v15-guide-sub">Step-by-step ITR-4 (44ADA), e-FIRA archive rules, ₹20L GST/LUT 0% guide &amp; scaling roadmap — works offline.</p>',
       '    </div>',
       '    <button type="button" class="v15-guide-open-btn" onclick="window.RichmanV140 && RichmanV140.openPlaybook(\'routine\')">Open Guide</button>',
@@ -640,8 +640,10 @@
     setFY: function (fy) {
       var p = loadPrefs();
       p.selectedFy = fy;
+      p.selectedViewFy = fy;
       savePrefs(p);
       renderItrDashboard();
+      try { window.dispatchEvent(new CustomEvent('ra:fy-changed', { detail: { selectedViewFy: fy } })); } catch (e) {}
     },
 
     setGstLimit: function (val) {
@@ -813,5 +815,6 @@
 
   mountUI();
   DB.onChange(function () { RichmanITR.refresh(); });
+  window.addEventListener('ra:fy-changed', function () { RichmanITR.refresh(); });
   updateTopBadge();
 })();

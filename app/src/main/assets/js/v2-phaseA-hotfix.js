@@ -274,19 +274,6 @@
     var P2 = window.RichmanP2;
     if (!DB || !P2) return;
 
-    // 1. Fix Next # button: always detaches from previous invoice so saving creates a NEW row
-    window.bumpVoucher = function () {
-      if (!window.state) return;
-      currentEditingInvoiceId = null;
-      var nxt = nextFreeVoucher(window.state.voucher);
-      window.state.voucherSeq = nxt.seq;
-      window.state.voucher = nxt.voucher;
-      window.state.paid = 0;
-      if (typeof window.hydrateForm === 'function') window.hydrateForm();
-      if (typeof window.persistState === 'function') window.persistState();
-      toast('New invoice voucher: ' + nxt.voucher);
-    };
-
     function localTodayIso() {
       var d = new Date();
       var y = d.getFullYear();
@@ -303,19 +290,29 @@
       return String(sy).slice(-2) + '-' + String(sy + 1).slice(-2);
     }
 
-    function nextFreeVoucherForDocType(docType) {
-      var tp = (docType === 'proforma' || docType === 'receipt') ? docType : 'invoice';
-      var fyShort = computeFyShort(window.state && window.state.date);
-      var defaultPrefix = tp === 'proforma'
-        ? ('PF/' + fyShort + '/')
-        : (tp === 'receipt' ? ('RCP/' + fyShort + '/') : ('SM/' + fyShort + '/'));
+    function extractStudioBasePrefix(curVoucher) {
+      var curP = splitVoucher(curVoucher || 'SM/26-27/001');
+      var pref = String(curP.prefix || 'SM/');
+      // Ignore proforma / receipt prefixes when deriving the invoice studio code
+      if (/^(PF|RCP)[\/-]/i.test(pref)) return 'SM/';
+      // Strip trailing FY segment (e.g. "SM/26-27/" -> "SM/") so April-1 auto-rolls over cleanly
+      var stripped = pref.replace(/\d{2}-\d{2}[\/-]?$/, '');
+      if (!stripped) return 'SM/';
+      if (!/[\/-]$/.test(stripped)) stripped += '/';
+      return stripped;
+    }
 
-      var prefix = defaultPrefix;
-      if (tp === 'invoice' && window.state && window.state.voucher) {
-        var curP = splitVoucher(window.state.voucher);
-        if (curP.prefix && !/^(PF|RCP)\//i.test(curP.prefix)) {
-          prefix = curP.prefix;
-        }
+    function nextFreeVoucherForDocType(docType, targetDateStr) {
+      var tp = (docType === 'proforma' || docType === 'receipt') ? docType : 'invoice';
+      var fyShort = computeFyShort(targetDateStr || (window.state && window.state.date) || localTodayIso());
+      var prefix;
+      if (tp === 'proforma') {
+        prefix = 'PF/' + fyShort + '/';
+      } else if (tp === 'receipt') {
+        prefix = 'RCP/' + fyShort + '/';
+      } else {
+        var studioBase = extractStudioBasePrefix(window.state && window.state.voucher);
+        prefix = studioBase + fyShort + '/';
       }
 
       var maxNum = 0;
@@ -331,8 +328,22 @@
       return { seq: next, voucher: prefix + String(next).padStart(3, '0') };
     }
 
-    P2.assignNextVoucherForDocType = function (docType) {
-      var nxt = nextFreeVoucherForDocType(docType);
+    // 1. Fix Next # button: always detaches from previous invoice & respects April-1 FY rollover
+    window.bumpVoucher = function () {
+      if (!window.state) return;
+      currentEditingInvoiceId = null;
+      var tp = window.state.doctype || 'invoice';
+      var nxt = nextFreeVoucherForDocType(tp, window.state.date);
+      window.state.voucherSeq = nxt.seq;
+      window.state.voucher = nxt.voucher;
+      window.state.paid = 0;
+      if (typeof window.hydrateForm === 'function') window.hydrateForm();
+      if (typeof window.persistState === 'function') window.persistState();
+      toast('New voucher: ' + nxt.voucher);
+    };
+
+    P2.assignNextVoucherForDocType = function (docType, targetDateStr) {
+      var nxt = nextFreeVoucherForDocType(docType, targetDateStr);
       window.state.voucherSeq = nxt.seq;
       window.state.voucher = nxt.voucher;
       return nxt;
@@ -342,8 +353,13 @@
       currentEditingInvoiceId = null;
       var tp = (docType === 'proforma' || docType === 'receipt') ? docType : 'invoice';
       window.state.doctype = tp;
-      window.state.date = localTodayIso();
-      var nxt = nextFreeVoucherForDocType(tp);
+
+      // Respect Setup Working FY Override if user explicitly picked a past/future FY
+      var ovFy = (DB.getWorkingFYOverride && DB.getWorkingFYOverride()) || '';
+      var draftDate = (ovFy && DB.getDefaultDateForFY) ? DB.getDefaultDateForFY(ovFy) : localTodayIso();
+      window.state.date = draftDate;
+
+      var nxt = nextFreeVoucherForDocType(tp, draftDate);
       window.state.voucherSeq = nxt.seq;
       window.state.voucher = nxt.voucher;
       window.state.paid = 0;
@@ -361,13 +377,38 @@
       docTypeSel.__v173Bound = true;
       docTypeSel.addEventListener('change', function () {
         if (!currentEditingInvoiceId && window.state) {
-          var nxt = nextFreeVoucherForDocType(docTypeSel.value);
+          var nxt = nextFreeVoucherForDocType(docTypeSel.value, window.state.date);
           window.state.voucherSeq = nxt.seq;
           window.state.voucher = nxt.voucher;
           var vInp = document.getElementById('f_voucher');
           if (vInp) vInp.value = nxt.voucher;
           if (typeof window.persistState === 'function') window.persistState();
           if (typeof window.renderInvoice === 'function') window.renderInvoice();
+        }
+      });
+    }
+
+    // Auto-rollover voucher FY segment when Issue Date crosses March 31 / April 1 on an unsaved draft
+    var dateInp = document.getElementById('f_date');
+    if (dateInp && !dateInp.__v174FyBound) {
+      dateInp.__v174FyBound = true;
+      dateInp.addEventListener('change', function () {
+        if (currentEditingInvoiceId || !window.state || !dateInp.value) return;
+        var newFyShort = computeFyShort(dateInp.value);
+        var curVoucher = String(window.state.voucher || '');
+        var curFyMatch = curVoucher.match(/(\d{2}-\d{2})/);
+        if (!curFyMatch || curFyMatch[1] !== newFyShort) {
+          var nxt = nextFreeVoucherForDocType(window.state.doctype || 'invoice', dateInp.value);
+          window.state.voucherSeq = nxt.seq;
+          window.state.voucher = nxt.voucher;
+          var vInp = document.getElementById('f_voucher');
+          if (vInp) {
+            vInp.value = nxt.voucher;
+            vInp.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+          if (typeof window.persistState === 'function') window.persistState();
+          if (typeof window.renderInvoice === 'function') window.renderInvoice();
+          toast('FY updated -> ' + nxt.voucher);
         }
       });
     }

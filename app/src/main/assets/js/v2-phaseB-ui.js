@@ -415,6 +415,21 @@
         if (footRow) footRow.style.display = 'none';
       }
       if (window.state) window.state.t_footer = true;
+
+      // V1.7.4 Financial Year (FY) & Auto-Rollover Card inside Setup -> Defaults
+      var fyCard = document.createElement('div');
+      fyCard.id = 'v174-setup-fy-card';
+      fyCard.className = 'card';
+      fyCard.innerHTML =
+        '<div class="card-title"><span>Financial Year (FY) &amp; Rollover</span><span id="v174-fy-mode-badge" class="p2-tag p2-tag-paid">Auto</span></div>' +
+        '<div class="field">' +
+        '  <label>Active Working Financial Year</label>' +
+        '  <select id="v174-fy-override-sel" onchange="RichmanV2B.setWorkingFyOverride(this.value)"></select>' +
+        '</div>' +
+        '<div style="font-size:11.5px;color:#52525b;line-height:1.45;">' +
+        '  <strong>Auto mode</strong> automatically rolls invoices over to the new FY (e.g. <code>SM/27-28/001</code>) on April 1 and matches your Issue Date. Use manual override only if entering backdated March year-end bills in early April.' +
+        '</div>';
+      paneDefaults.appendChild(fyCard);
       paneDefaults.appendChild(cardToggles);
     }
 
@@ -616,6 +631,33 @@
   var RichmanV2B = {
     syncExtraTaxFields: syncExtraTaxFields,
 
+    refreshSetupFyCard: function () {
+      var DB = window.RichmanDB;
+      var sel = document.getElementById('v174-fy-override-sel');
+      var badge = document.getElementById('v174-fy-mode-badge');
+      if (!DB || !sel) return;
+      var curAutoFy = DB.computeFY();
+      var ov = DB.getWorkingFYOverride ? DB.getWorkingFYOverride() : '';
+      var fys = DB.getAvailableFYs ? DB.getAvailableFYs(true) : [curAutoFy];
+      sel.innerHTML =
+        '<option value=""' + (!ov ? ' selected' : '') + '>Auto (Current IST FY — ' + safeEsc(curAutoFy) + ')</option>' +
+        fys.map(function (f) {
+          return '<option value="' + safeEsc(f) + '"' + (f === ov ? ' selected' : '') + '>Manual Override: ' + safeEsc(f) + '</option>';
+        }).join('');
+      if (badge) {
+        badge.textContent = ov ? ('Manual: ' + ov) : ('Auto · ' + curAutoFy);
+        badge.className = 'p2-tag ' + (ov ? 'p2-tag-partial' : 'p2-tag-paid');
+      }
+    },
+
+    setWorkingFyOverride: function (val) {
+      var DB = window.RichmanDB;
+      if (!DB || !DB.setWorkingFYOverride) return;
+      var activeFy = DB.setWorkingFYOverride(val);
+      this.refreshSetupFyCard();
+      toast(val ? ('Working FY locked to ' + activeFy) : ('Working FY set to Auto (' + activeFy + ')'));
+    },
+
     createNewInvoice: function () {
       this.createNewDocument('invoice');
     },
@@ -666,6 +708,7 @@
       if (backEl) backEl.innerHTML = activeSetupPane === 'menu' ? '&#8592; Home' : '&#8592; Setup';
 
       if (activeSetupPane === 'stamp') updateMiniStampPreview();
+      if (activeSetupPane === 'defaults') this.refreshSetupFyCard();
       window.scrollTo(0, 0);
     },
 

@@ -95,6 +95,7 @@
     container.innerHTML = [
       // SCREEN: REGISTER
       '<div id="screen-register" class="screen p2-screen">',
+      '  <div id="p2-reg-fy-bar" class="p2-fy-bar"></div>',
       '  <div class="p2-kpi-strip" id="p2-reg-kpis"></div>',
       '  <input class="p2-search" id="p2-reg-search" placeholder="Search voucher #, client, company..." oninput="RichmanP2.setRegSearch(this.value)" />',
       '  <div class="p2-pills" id="p2-reg-pills"></div>',
@@ -235,11 +236,41 @@
 
   /* ==================== REGISTER SCREEN ==================== */
 
+  function buildFyBarHtml(selectId) {
+    var activeFy = DB.getSelectedViewFY ? DB.getSelectedViewFY() : 'ALL';
+    var fys = DB.getAvailableFYs ? DB.getAvailableFYs(false) : [];
+    if (activeFy !== 'ALL' && fys.indexOf(activeFy) < 0) fys.unshift(activeFy);
+    var ov = DB.getWorkingFYOverride ? DB.getWorkingFYOverride() : '';
+    var ovChip = ov
+      ? '<span class="p2-fy-override-pill" onclick="window.RichmanV2B && RichmanV2B.openSetupHub(\'defaults\')">Override: ' + safeEsc(ov) + '</span>'
+      : '';
+    var opts = fys.map(function (f) {
+      return '<option value="' + safeEsc(f) + '"' + (f === activeFy ? ' selected' : '') + '>' + safeEsc(f) + '</option>';
+    }).join('') + '<option value="ALL"' + (activeFy === 'ALL' ? ' selected' : '') + '>All FYs</option>';
+    return (
+      '<div class="p2-fy-left">' +
+      '  <span class="p2-fy-lbl">Financial Year</span>' + ovChip +
+      '</div>' +
+      '<select id="' + selectId + '" class="p2-fy-select" onchange="RichmanP2.setViewFY(this.value)">' + opts + '</select>'
+    );
+  }
+
   function renderRegister() {
-    var invoices = DB.getInvoices();
-    var payments = DB.getPayments();
+    var activeFy = DB.getSelectedViewFY ? DB.getSelectedViewFY() : 'ALL';
+    var fyBar = document.getElementById('p2-reg-fy-bar');
+    if (fyBar) fyBar.innerHTML = buildFyBarHtml('p2-reg-fy-sel');
+
+    var allInvoices = DB.getInvoices();
+    var allPayments = DB.getPayments();
+    var invoices = activeFy === 'ALL'
+      ? allInvoices
+      : allInvoices.filter(function (i) { return (i.fy || DB.computeFY(i.issueDate)) === activeFy; });
+    var payments = activeFy === 'ALL'
+      ? allPayments
+      : allPayments.filter(function (p) { return (p.fy || DB.computeFY(p.paymentDate)) === activeFy; });
+
     var pendingFiraByInv = {};
-    payments.forEach(function (p) {
+    allPayments.forEach(function (p) {
       if ((DB.isEfiraPending ? DB.isEfiraPending(p) : p.efiraStatus !== 'Attached') && p.invoiceId) {
         pendingFiraByInv[p.invoiceId] = (pendingFiraByInv[p.invoiceId] || 0) + 1;
       }
@@ -252,10 +283,11 @@
     var openBal = realInvoices.filter(function (i) { return i.status !== 'Void'; })
       .reduce(function (s, i) { return s + Number(i.balanceDue || 0); }, 0);
     var totalInr = payments.reduce(function (s, p) { return s + Number(p.inrCredited || 0); }, 0);
+    var fyTag = activeFy === 'ALL' ? 'All FYs' : activeFy;
 
     document.getElementById('p2-reg-kpis').innerHTML =
-      '<div class="p2-kpi"><div class="p2-kpi-k">Total INR Received</div><div class="p2-kpi-v">' + fmtInr(totalInr) + '</div></div>' +
-      '<div class="p2-kpi light"><div class="p2-kpi-k">Open Invoices</div><div class="p2-kpi-v">' +
+      '<div class="p2-kpi"><div class="p2-kpi-k">INR Received · ' + safeEsc(fyTag) + '</div><div class="p2-kpi-v">' + fmtInr(totalInr) + '</div></div>' +
+      '<div class="p2-kpi light"><div class="p2-kpi-k">Open Invoices · ' + safeEsc(fyTag) + '</div><div class="p2-kpi-v">' +
       realInvoices.filter(function (i) { return i.status === 'Unpaid' || i.status === 'Partially Paid'; }).length +
       ' <span style="font-size:11px;font-weight:500;color:#71717a;">(' + openBal.toFixed(0) + ' due)</span></div></div>';
 
@@ -281,7 +313,10 @@
 
     var listEl = document.getElementById('p2-reg-list');
     if (!filtered.length) {
-      listEl.innerHTML = '<div class="p2-empty">No invoices in register yet.<br/>Build an invoice in <strong>Editor</strong> and tap <strong>Save Invoice</strong>.</div>';
+      var showAllBtn = (activeFy !== 'ALL' && allInvoices.length > 0)
+        ? '<div style="margin-top:8px;"><button class="p2-btn-sm p2-btn-dark" onclick="RichmanP2.setViewFY(\'ALL\')">Show All FYs (' + allInvoices.length + ')</button></div>'
+        : '';
+      listEl.innerHTML = '<div class="p2-empty">No documents found for <strong>' + safeEsc(fyTag) + '</strong>.' + showAllBtn + '</div>';
       return;
     }
 
@@ -379,9 +414,15 @@
     document.getElementById('p2-mtab-payments').classList.toggle('active', uiState.moneyTab === 'payments');
     document.getElementById('p2-mtab-expenses').classList.toggle('active', uiState.moneyTab === 'expenses');
     var body = document.getElementById('p2-money-body');
+    var activeFy = DB.getSelectedViewFY ? DB.getSelectedViewFY() : 'ALL';
+    var fyTag = activeFy === 'ALL' ? 'All FYs' : activeFy;
+    var fyBarHtml = '<div class="p2-fy-bar">' + buildFyBarHtml('p2-mon-fy-sel') + '</div>';
 
     if (uiState.moneyTab === 'payments') {
-      var pays = DB.getPayments();
+      var allPays = DB.getPayments();
+      var pays = activeFy === 'ALL'
+        ? allPays
+        : allPays.filter(function (p) { return (p.fy || DB.computeFY(p.paymentDate)) === activeFy; });
       var pendingCount = pays.filter(function (p) { return DB.isEfiraPending ? DB.isEfiraPending(p) : (p.efiraStatus !== 'Attached'); }).length;
       var totalInr = pays.reduce(function (s, p) { return s + Number(p.inrCredited || 0); }, 0);
 
@@ -390,8 +431,9 @@
         : pays;
 
       var html =
+        fyBarHtml +
         '<div class="p2-kpi-strip">' +
-        '  <div class="p2-kpi"><div class="p2-kpi-k">Bank Credited (INR)</div><div class="p2-kpi-v">' + fmtInr(totalInr) + '</div></div>' +
+        '  <div class="p2-kpi"><div class="p2-kpi-k">Bank Credited · ' + safeEsc(fyTag) + '</div><div class="p2-kpi-v">' + fmtInr(totalInr) + '</div></div>' +
         '  <div class="p2-kpi light"><div class="p2-kpi-k">e-FIRA Pending</div><div class="p2-kpi-v" style="color:' + (pendingCount ? '#c2410c' : '#15803d') + ';">' + pendingCount + '</div></div>' +
         '</div>' +
         '<div class="p2-guide-box">' +
@@ -449,11 +491,15 @@
     }
 
     // EXPENSES SUB-TAB
-    var exps = DB.getExpenses();
+    var allExps = DB.getExpenses();
+    var exps = activeFy === 'ALL'
+      ? allExps
+      : allExps.filter(function (e) { return (e.fy || DB.computeFY(e.date)) === activeFy; });
     var totalExp = exps.reduce(function (s, e) { return s + Number(e.amountInr || 0); }, 0);
     var eHtml =
+      fyBarHtml +
       '<div class="p2-kpi-strip">' +
-      '  <div class="p2-kpi"><div class="p2-kpi-k">Total Expenses (INR)</div><div class="p2-kpi-v">' + fmtInr(totalExp) + '</div></div>' +
+      '  <div class="p2-kpi"><div class="p2-kpi-k">Expenses · ' + safeEsc(fyTag) + '</div><div class="p2-kpi-v">' + fmtInr(totalExp) + '</div></div>' +
       '  <div class="p2-kpi light" style="display:flex;align-items:center;justify-content:center;">' +
       '    <button class="p2-btn-sm p2-btn-dark" style="width:100%;padding:11px;" onclick="RichmanP2.openExpenseModal()">+ Log Expense</button>' +
       '  </div>' +
@@ -508,6 +554,12 @@
     setCliSearch: function (v) { uiState.cliSearch = v; renderClients(); },
     setMoneyTab: function (t) { uiState.moneyTab = t; renderMoney(); },
     setPayFilter: function (f) { uiState.payFilter = f; renderMoney(); },
+    setViewFY: function (fy) {
+      if (DB.setSelectedViewFY) DB.setSelectedViewFY(fy);
+      renderRegister();
+      renderMoney();
+      if (window.RichmanITR && typeof window.RichmanITR.refresh === 'function') window.RichmanITR.refresh();
+    },
 
     openLink: function (url) {
       if (!url) return;
@@ -1045,6 +1097,12 @@
   /* ==================== BOOT ==================== */
   mountShell();
   DB.onChange(renderSyncPill);
+  window.addEventListener('ra:fy-changed', function () {
+    var regScr = document.getElementById('screen-register');
+    var monScr = document.getElementById('screen-money');
+    if (regScr && regScr.classList.contains('active')) renderRegister();
+    if (monScr && monScr.classList.contains('active')) renderMoney();
+  });
   renderSyncPill();
   refreshClientDropdown();
 })();
